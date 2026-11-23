@@ -36,8 +36,14 @@ namespace Gym.Environments.Envs.Phys2d {
     ///     Footgun (DR-127): XLA vectorizes the step over the batch and computes the last value (the last cart's
     ///     <c>theta_dot</c>) in its loop's scalar remainder, which fuses <c>thetaacc</c>'s numerator the other way round; this
     ///     env does the same, except for batches of 9 to 15, as measured on the reference CPU (AVX2 and FMA, no AVX-512).
-    ///     Gymnasium on another CPU can place the remainder elsewhere. <c>render()</c> raises, as Gymnasium's does: its
-    ///     <c>render_image</c> is not vmapped and fails on the batch. Not thread-safe.
+    ///     Gymnasium on another CPU can place the remainder elsewhere. A batch of complex actions computes each sign's real part
+    ///     as XLA's complex64 does (DR-132), but XLA compiles that program's loop differently: on the reference CPU its
+    ///     remainder falls as the real program's for batches of 1 to 5 and 9 to 15, and from 17 on when the batch size modulo 8
+    ///     is 1 to 5 (also 22, 23, 30, 31, 38 and 39); at other sizes the last cart's <c>theta_dot</c> (at 8, every cart's)
+    ///     can differ from Gymnasium's in the last bit, and at a few larger sizes (511 and 513 measured; not 512, 1,000 or 1,023
+    ///     to 1,025) XLA compiles the batch otherwise and many values differ.
+    ///     <c>render()</c> raises, as Gymnasium's does: its <c>render_image</c> is not vmapped and fails on the batch. Not
+    ///     thread-safe.
     ///     </para>
     ///     <para>Reference: <see href="https://github.com/Farama-Foundation/Gymnasium/blob/8ba8c3a63bb4e000b7f33923f43d292acac07be1/gymnasium/envs/phys2d/cartpole.py#L289">gymnasium/envs/phys2d/cartpole.py</see>, <see href="https://github.com/Farama-Foundation/Gymnasium/blob/8ba8c3a63bb4e000b7f33923f43d292acac07be1/gymnasium/envs/functional_jax_env.py#L103">gymnasium/envs/functional_jax_env.py</see>.</para>
     /// </remarks>
@@ -192,14 +198,14 @@ namespace Gym.Environments.Envs.Phys2d {
         ///     Steps every cart with its action, as Gymnasium's vector step does: the counters, a split, the vmapped transition,
         ///     rewards, terminations and truncations, then the carts that ended at the previous step reset with new keys.
         /// </summary>
-        /// <param name="actions">A <c>(num_envs,)</c> array; per cart only the sign of <c>action - 0.5</c> counts (DR-123).</param>
+        /// <param name="actions">A <c>(num_envs,)</c> array; per cart only the sign of <c>action - 0.5</c> counts (DR-123), for a complex action its complex64 sign's real part (DR-132).</param>
         /// <returns>
         ///     The float32 <c>(num_envs, 4)</c> observations, the float64 rewards (1.0 each), the terminations and truncations,
         ///     and an empty info; new arrays the caller owns.
         /// </returns>
         /// <exception cref="AttributeError">Thrown before the first reset (<c>'CartPoleJaxVectorEnv' object has no attribute 'state'</c>), after the counters and the key moved.</exception>
         /// <exception cref="ValueError">Thrown for actions that are not one per cart.</exception>
-        /// <exception cref="TypeError">Thrown for <see langword="null"/> or complex actions.</exception>
+        /// <exception cref="TypeError">Thrown for <see langword="null"/> actions (Python's <c>None - 0.5</c>).</exception>
         /// <remarks>Reference: <see href="https://github.com/Farama-Foundation/Gymnasium/blob/8ba8c3a63bb4e000b7f33923f43d292acac07be1/gymnasium/envs/functional_jax_env.py#L173">gymnasium/envs/functional_jax_env.py</see>.</remarks>
         public override VectorStepResult<NDArray> Step(NDArray actions) {
             int n = NumEnvs;
@@ -300,11 +306,14 @@ namespace Gym.Environments.Envs.Phys2d {
             _ => NDArray.Scalar(Convert.ToDouble(actions, System.Globalization.CultureInfo.InvariantCulture)),
         };
 
-        /// <summary>Each cart's sign of <c>action - 0.5</c>, as the vmapped transition reads its action.</summary>
+        /// <summary>
+        ///     Each cart's sign of <c>action - 0.5</c>, as the vmapped transition reads its action: -1, 0, 1 or NaN, or for a
+        ///     complex action the real part of its complex64 sign (DR-132).
+        /// </summary>
         /// <param name="actions">The actions.</param>
         /// <param name="n">The number of carts.</param>
         /// <returns>The signs.</returns>
-        /// <exception cref="TypeError">Thrown for <see langword="null"/> or complex actions.</exception>
+        /// <exception cref="TypeError">Thrown for <see langword="null"/> actions.</exception>
         /// <exception cref="ValueError">Thrown unless the actions are a <c>(num_envs,)</c> array, as vmap refuses mismatched axes.</exception>
         private static float[] ActionSigns(NDArray? actions, int n) {
             if (actions is null)
@@ -312,10 +321,14 @@ namespace Gym.Environments.Envs.Phys2d {
             JaxArray a = JaxArray.FromNDArray(actions, "action");
             if (a.NDim != 1 || a.Shape[0] != n)
                 throw new ValueError($"vmap got inconsistent sizes for array axes to be mapped: the actions have shape {JaxArray.PyShape(a.Shape)}, the batch has {n} envs");
-            if (a.DType == JaxDType.Complex64)
-                throw new TypeError("CartPoleJaxVectorEnv takes real actions: Gymnasium computes complex ones in complex64 and drops their imaginary parts, which Gym.NET does not reproduce.");
             var signs = new float[n];
             for (int i = 0; i < n; i++) {
+                // Complex: the subtraction and the sign in complex64; only the sign's real part reaches the state.
+                if (a.DType == JaxDType.Complex64) {
+                    signs[i] = CartPoleFunctional.ComplexActionSign(a.Real[i], a.Imag![i]);
+                    continue;
+                }
+
                 double value = a.Real[i];
                 signs[i] = double.IsNaN(value) ? float.NaN : (value > 0.5 ? 1f : value < 0.5 ? -1f : 0f);
             }

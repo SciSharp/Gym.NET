@@ -539,6 +539,44 @@ ids, the registrations without constants.
 | DR-126 | Float math (Q3) | **"XLA's program, bit for bit"**: XLA's `SinCosF32` translated to C# (Apache-2.0, XLA's notice in the file and a THIRD-PARTY-NOTICES entry); `MathF.FusedMultiplyAdd` exactly where XLA's compiled program fuses, read from its optimized program per function and checked against JAX; XLA's folded constants; flush-to-zero and denormals-are-zero after every operation. Gym.NET's numbers do not depend on the machine; Gymnasium's equal them on x86-64 CPUs with FMA (without FMA XLA rounds every product). A JAX re-pin re-runs the measurements (on XLA's main branch `sin`/`cos` have already moved files) | Plain float32 (`MathF.Sin`/`Cos`, separate rounding; parity by tolerance, a documented deviation) | Gym.Environments (`Envs/Phys2d`), `tests/Gym.Tests.Parity` |
 | DR-127 | The vector CartPole's last value (Q4) | **"Reproduce the measured rule"**: `CartPoleJaxVectorEnv` computes env n-1's `theta_dot` with the scalar remainder's fusion (`fma(sin, 9.8, -cos * temp)`) and every other value with the vector body's (`fma(-cos, temp, sin * 9.8)`), except for batches of 9 to 15 (all vector) and of 1 (the single env's program). Sizes outside the measured list follow the rule by extrapolation. The vector cells are strict on CPUs like the reference (FMA and AVX2, no AVX-512) and Inconclusive elsewhere, as MuJoCo's frame cells are on other GPUs | One reading for every env (a documented deviation for env n-1's `theta_dot`) | Gym.Environments (`Envs/Phys2d`), `tests/Gym.Tests.Parity` |
 
+### Round 40: complex actions in phys2d CartPole (2026-11-23)
+
+On `journey1`, after round 38. Its number is above both branches' rounds (`master`'s go to 39) and its ids above
+`master`'s highest when written (DR-131), so DR-129's renumbering at the merge leaves DR-132 and DR-133 as they are. The
+four ids that renumbering moves (round 38's DR-124…DR-127) then go above DR-133 as well, so that no id is used twice.
+
+Round 38's consequences recorded that CartPole refused a complex action with Gym.NET's own `TypeError` where Gymnasium
+computes one. The maintainer, of that reading: "just use complex128 as we have no choice. Lets tackle this". Measured
+first, on JAX 0.12.1 on the reference i9, against Gymnasium's jitted `transition` (the defaults compiled in, and traced
+params) and its vmapped vector step:
+
+- **Only the real part of a complex64 sign reaches the state.** jit converts a complex128 action to complex64 (DR-123),
+  so `sign(action - 0.5)` and the force are complex64. `x` and `theta` do not depend on the action, and the float32 array
+  Gymnasium stacks the state into keeps the real parts of `x_dot` and `theta_dot`. Each equals the real program's, run
+  with the sign's real part in place of the sign; a NaN imaginary part does not reach it.
+- **XLA's complex64 magnitude is its own.** `|z| = max(|re|, |im|) * sqrt(1 + (min / max)^2)`, the square and the 1 fused
+  into one rounding in the compiled program; a NaN result is replaced by `min`, so `|0| = 0` and `|inf + inf·i| = inf`.
+  The sign is `z / |z|`, or the zero itself when `|z|` is 0. Written in float32 with flush-to-zero, this gave Gymnasium's
+  bits for 1,600 of 1,600 finite results over 64 states and 30 edge actions (zero, subnormal, infinite and NaN parts,
+  `0.5 + 1j`, a magnitude beyond float32's range; the other 320 results are NaN on both sides, their sign bits no
+  contract), for 20,000 of 20,000 random actions with parts from 1e-6 to 1e6, and for 3,000 of 3,000 traced-params
+  steps. Rounding the square before adding the 1 missed 111 of those 23,000. Gymnasium's chain kept in complex128, the
+  real parts rounded to float32 at the end, gave the same bits for 1,236 of the 1,920 edge steps.
+- **A complex64 magnitude overflows where a complex128 one does not.** `3e38 + 3e38j` has an infinite magnitude and
+  pushes with no force, as does `1 + inf·j`. `0.5 + 1j` pushes with no force and `1 + 1j` with 4.47 N.
+- **NumPy's `ComplexWarning`** (*Casting complex values to real discards the imaginary part*, raised in
+  `jax/_src/numpy/array_constructors.py`) comes twice at the first complex step of each env instance and input kind (a
+  NumPy array or a Python complex scalar), while jit traces the program. Later steps run the cached program and issue
+  none, and Python's default filter shows it once per process.
+
+One call put two questions, each option an HTML page. The maintainer took the exact complex64 computation, recommended
+once the measurements showed there was a choice, and, against the recommendation, no warning.
+
+| ID | Design | Approved | Options not taken | Applies to |
+|---|---|---|---|---|
+| DR-132 | Complex CartPole actions (Q1) | **"complex64 in float32 (exact)"**: `XlaMath.ComplexSignReal` computes the real part of XLA's complex64 sign in float32 (the fused magnitude, the NaN select, flush-to-zero), and CartPole's single env, both its programs (the defaults compiled in, traced params) and its vector env push with it where a real action pushes with `sign(action - 0.5)`; no complex type is involved. A complex action in any form jit takes (a complex64 or complex128 array, or a .NET `Complex` through the untyped step, as Python's complex scalar) gives Gymnasium's bits for every finite result; a NaN result is NaN, its sign bit no contract. The vector env keeps DR-127's remainder rule for complex batches, which XLA compiles otherwise at some sizes ([Consequences](#consequences-found-while-implementing)) | "complex128 (as answered)", the maintainer's first answer: Gymnasium's chain with the action kept complex128 and the real parts rounded to float32 at the end; the same bits on 1,236 of 1,920 edge steps, ulps off elsewhere and different near overflow and for infinite parts (parity by tolerance) | Gym.Environments (`Envs/Phys2d`), `tests/Gym.Tests.Parity` |
+| DR-133 | Gymnasium's `ComplexWarning` (Q2) | **"No warning"**: Gym.NET's CartPole issues no warning for a complex action, where Gymnasium's issues NumPy's `ComplexWarning` twice at the first complex step of each env and input kind; a recorded deviation, with no public API change. A parity cell pins it: Gymnasium's two warnings at the first complex step and none after, Gym.NET's none | "Warn as Gymnasium (adds category)", the recommendation: the same two warnings at the same moments, through a new `Gym.Utils.WarningCategory.ComplexWarning` (additive public API) | Gym.Environments (`Envs/Phys2d`), `tests/Gym.Tests.Parity` |
+
 ---
 
 ## Coverage by phase
@@ -946,9 +984,11 @@ Effects of approved designs that only showed up in code. None changes a design; 
     single env's do, where Gymnasium's vector env holds `func_env` after `transform(jax.vmap)` and its functions take
     batches. The vector envs batch inside `Reset` and `Step` with the measured vector program (DR-127), which a generic
     vmap over the single functions would not reproduce.
-  - CartPole refuses a complex action with Gym.NET's own `TypeError` (after the key was split, as every failing step
+  - CartPole refused a complex action with Gym.NET's own `TypeError` (after the key was split, as every failing step
     does), where Gymnasium computes `sign(action - 0.5)` in complex64 and drops the imaginary part when it stacks the
-    state. Pinned in `GymNet_ComplexAction_IsRefusedWhereGymnasiumComputes`.
+    state. Pinned in `GymNet_ComplexAction_IsRefusedWhereGymnasiumComputes` until round 40, whose DR-132 computes complex
+    actions as Gymnasium does and DR-133 leaves out its warning; that cell became
+    `GymNet_ComplexActions_MatchGymnasium_WithoutTheWarning`.
   - The functions read float32 and float64 states of Gymnasium's shapes (CartPole's `(4,)`, Pendulum's `(2, ...)`), a
     float64 state rounded as jit rounds it; another dtype or shape raises Gym.NET's `TypeError`, where Gymnasium's jit
     would compute an integer state in float32. `render_image` is not jitted in Gymnasium, so a float64 state assigned to
@@ -965,3 +1005,17 @@ Effects of approved designs that only showed up in code. None changes a design; 
   - Gymnasium's single CartPole env has no time limit of its own and its functions never truncate; `make` adds the
     registered `TimeLimit` (200 for v0, 500 for v1) and Pendulum's 200, without the passive checker, as Gymnasium registers
     them.
+- **DR-132 and DR-133, complex CartPole actions** (2026-11-23). Every CartPole cell passes with complex actions: 40 action
+  forms (11 of them complex, one with dimensions and JAX's `Cannot concatenate` error), complex Python scalars through the untyped step, 600 complex steps through the functional
+  env's two programs, three complex actions whose speeds come out NaN (compared as NaN), the warnings, and complex batches
+  of 60 steps at 12 sizes. Where the code had to choose, it chose as follows:
+  - XLA compiles the vmapped step's loop otherwise for a complex batch, so the scalar remainder DR-127 measured for real
+    batches falls elsewhere at some sizes. On the reference CPU, over batch sizes 1 to 140 and 29 larger ones up to
+    1,025, it falls as the real program's for 1 to 5 and 9 to 15, and from 17 on when the size modulo 8 is 1 to 5 (also
+    22, 23, 30, 31, 38 and 39). Elsewhere the last cart's `theta_dot` takes the vector body's fusion, at 8 every cart's
+    takes the remainder's, and at 511 and 513 many values match neither program (not at 512, 1,000 or 1,023 to 1,025);
+    46 and 47 stayed undetermined. The vector env applies DR-127's rule to every batch, so at the other sizes a complex
+    batch's `theta_dot` can differ from Gymnasium's in the last bit (16 carts: 6 of 448 cart-steps in a probe of 28
+    steps). The class remarks say so, and the complex vector cells take only sizes where the two rules agree.
+    Reproducing the complex placement would take a second rule, partly unexplained (the change between 39 and 54, and
+    511 and 513), so it is left to the maintainer's reading.

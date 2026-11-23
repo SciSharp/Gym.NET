@@ -94,10 +94,14 @@ namespace Gym.Tests.Parity.Tests.Envs {
         }
 
         /// <summary>
-        ///     Every real action form jit takes, each on a fresh seeded reset after one push and followed by another: the
-        ///     dtypes jit converts (int64 and uint64 wrapped, float64 rounded to float32 or to infinity, float16, bool, the small
-        ///     integers), values whose <c>sign(action - 0.5)</c> is 0 (no force) or follows the wrap, and the arrays with
-        ///     dimensions, whose state cannot be stacked (<c>Cannot concatenate arrays...</c>); the state and the key after each.
+        ///     Every action form jit takes, each on a fresh seeded reset after one push and followed by another: the dtypes jit
+        ///     converts (int64 and uint64 wrapped, float64 rounded to float32 or to infinity, float16, bool, the small integers),
+        ///     values whose <c>sign(action - 0.5)</c> is 0 (no force) or follows the wrap, complex actions computed in complex64
+        ///     (DR-132: a fractional force, no force for <c>0.5 + 1j</c>, for an infinite imaginary part and where complex64's
+        ///     magnitude overflows), and the arrays with dimensions, whose state cannot be stacked (<c>Cannot concatenate
+        ///     arrays...</c>); the state and the key after each. Complex actions with NaN parts or an infinite real part make NaN
+        ///     speeds whose sign bits are no contract, so <see cref="GymNet_ComplexActions_MatchGymnasium_WithoutTheWarning"/>
+        ///     takes those.
         /// </summary>
         [TestMethod]
         public void GymNet_ActionForms_MatchGymnasium() {
@@ -116,6 +120,13 @@ namespace Gym.Tests.Parity.Tests.Envs {
                 ("float64 -inf", () => NDArray.Scalar(double.NegativeInfinity)), ("float32 1e-40 (subnormal)", () => NDArray.Scalar(1e-40f)),
                 ("int64 [1]", () => np.array(new[] { 1L })), ("int64 [0, 1]", () => np.array(new[] { 0L, 1L })), ("float32 [[1]]", () => np.array(new[,] { { 1f } })),
                 ("int64 []", () => np.array(Array.Empty<long>())),
+                ("complex 1+1j", () => NDArray.Scalar(new Complex(1, 1))), ("complex 0.2-3j", () => NDArray.Scalar(new Complex(0.2, -3))),
+                ("complex 0.5+1j (no force)", () => NDArray.Scalar(new Complex(0.5, 1))), ("complex 1+0j", () => NDArray.Scalar(new Complex(1, 0))),
+                ("complex -7.5+7.5j", () => NDArray.Scalar(new Complex(-7.5, 7.5))), ("complex 0.123456789+0.987654321j", () => NDArray.Scalar(new Complex(0.123456789, 0.987654321))),
+                ("complex 3e38+3e38j (complex64's |z| overflows: no force)", () => NDArray.Scalar(new Complex(3e38, 3e38))),
+                ("complex 1+inf j (no force)", () => NDArray.Scalar(new Complex(1, double.PositiveInfinity))),
+                ("complex 1e-40+0j (a subnormal part)", () => NDArray.Scalar(new Complex(1e-40, 0))), ("complex 1e10+1j", () => NDArray.Scalar(new Complex(1e10, 1))),
+                ("complex [1+1j, 0.2-3j]", () => np.array(new[] { new Complex(1, 1), new Complex(0.2, -3) })),
             };
             var dotnet = new CartPoleJaxEnv();
             using var pair = new GymPair(PyGymEnv.Make(Id), new GymNetEnv(dotnet));
@@ -134,30 +145,81 @@ namespace Gym.Tests.Parity.Tests.Envs {
         }
 
         /// <summary>
-        ///     A complex action, the one form Gym.NET refuses (DR-123's reading, recorded with round 38): Gymnasium computes
-        ///     <c>sign(action - 0.5)</c> in complex64 and drops the imaginary part where the state is stacked; Gym.NET raises its
-        ///     own <see cref="TypeError"/> instead, after the key was split, as any failing step does.
+        ///     Complex actions on one env, from its first complex step on: the step's whole result and the key and state after it
+        ///     equal Gymnasium's (DR-132), while Gymnasium also issues NumPy's <c>ComplexWarning</c> twice at that first step (jit
+        ///     traces the program then; later steps run the cached one) and Gym.NET issues none (DR-133, pinned). Then the complex
+        ///     actions whose speeds come out NaN (an infinite real part, a NaN part): NaN on both sides, the position, the angle
+        ///     and the key exact, the NaN's sign bit no contract.
         /// </summary>
         [TestMethod]
-        public void GymNet_ComplexAction_IsRefusedWhereGymnasiumComputes() {
+        public void GymNet_ComplexActions_MatchGymnasium_WithoutTheWarning() {
+            SkipOffXlaFmaCpu("CartPole's transition");
+            const string stepCatchingWarnings =
+                "import warnings\n" +
+                "with warnings.catch_warnings(record=True) as caught:\n" +
+                "    warnings.simplefilter('always')\n" +
+                "    out = env.step(action)\n" +
+                "result = (out, [(w.category.__name__, str(w.message)) for w in caught])\n";
             using PyRef python = PyRef.Of(() => Python.gymnasium.envs.phys2d.cartpole.CartPoleJaxEnv());
             using var dotnet = new CartPoleJaxEnv();
             Outcome.CapturePython(() => Python.gymnasium.Env.reset(python.Object, 2)).Expect("reset(seed=2)");
             ((IDisposable)dotnet.Reset(2).Observation).Dispose();
-            using NDArray complex = NDArray.Scalar(new Complex(1, 1));
-            Outcome pythonStep = Outcome.CapturePython(() => {
-                using PyObject action = complex.ToNumpyCopy();
-                return Python.gymnasium.Env.step(python.Object, action);
-            });
-            Outcome dotnetStep = Outcome.Capture(() => FrozenLakeLiveParityTests.StepTuple(((IEnv)dotnet).Step(complex)));
-            Assert.IsNull(pythonStep.Raised, $"Gymnasium computes a complex action: {pythonStep.Raised}");
-            Assert.AreEqual(typeof(TypeError).FullName, dotnetStep.Raised?.Type, $"Gym.NET refuses it: {dotnetStep}");
-            ByteContract.AssertSame("rng after the step", Outcome.CapturePython(() => python.Object.GetAttr("rng")), Outcome.Capture(() => dotnet.Rng));
+            var actions = new[] { new Complex(1, 1), new Complex(0.2, -3), new Complex(-1, 0.5) };
+            for (int i = 0; i < actions.Length; i++) {
+                using NDArray action = NDArray.Scalar(actions[i]);
+                ValueFacts pythonResult = Outcome.CapturePython(() => {
+                    using PyObject value = action.ToNumpyCopy();
+                    return Python.evalStmts(stepCatchingWarnings, "result", ("env", python.Object), ("action", value));
+                }).Expect($"step({actions[i]}) catching warnings");
+                ValueFacts dotnetResult = Outcome.Capture(() => {
+                    using WarningCatcher catcher = Warnings.Catch();
+                    object?[] step = FrozenLakeLiveParityTests.StepTuple(((IEnv)dotnet).Step(action));
+                    return new object?[] { step, catcher.Records.Select(w => (object?)new object?[] { w.Category.ToString(), w.Message }).ToList() };
+                }).Expect($"Gym.NET's step({actions[i]}) catching warnings");
+                IReadOnlyList<ValueFacts> pythonParts = pythonResult.Items;
+                IReadOnlyList<ValueFacts> dotnetParts = dotnetResult.Items;
+                ByteContract.AssertSame($"step({actions[i]})", pythonParts[0], dotnetParts[0]);
+                // DR-133: Gymnasium's jit warns while tracing the complex program, at the first complex step; Gym.NET never.
+                ValueFacts expectedWarnings = ValueFacts.Of(i == 0
+                    ? new List<object?> {
+                        new object?[] { "ComplexWarning", "Casting complex values to real discards the imaginary part" },
+                        new object?[] { "ComplexWarning", "Casting complex values to real discards the imaginary part" },
+                    }
+                    : new List<object?>());
+                ByteContract.AssertSame($"step({actions[i]}): Gymnasium's warnings", pythonParts[1], expectedWarnings);
+                ByteContract.AssertSame($"step({actions[i]}): Gym.NET's warnings (none, DR-133)", ValueFacts.Of(new List<object?>()), dotnetParts[1]);
+                AssertKeyAndStateSame($"after step({actions[i]})", python.Object, dotnet);
+            }
+
+            // Python's float('nan') is the positive quiet NaN and .NET's double.NaN the negative one: build Python's from its bits.
+            double pythonNan = BitConverter.Int64BitsToDouble(0x7FF8000000000000L);
+            Complex[] nanMakers = { new(double.PositiveInfinity, 0), new(pythonNan, 0), new(1, pythonNan) };
+            foreach (Complex nanMaker in nanMakers) {
+                Outcome.CapturePython(() => Python.gymnasium.Env.reset(python.Object, 2)).Expect("reset(seed=2)");
+                ((IDisposable)dotnet.Reset(2).Observation).Dispose();
+                using NDArray action = NDArray.Scalar(nanMaker);
+                Outcome.CapturePython(() => {
+                    using PyObject value = action.ToNumpyCopy();
+                    return Python.gymnasium.Env.step(python.Object, value);
+                }).Expect($"step({nanMaker})");
+                ((IDisposable)dotnet.Step(action).Observation).Dispose();
+                float[] pythonState = PythonRuntime.Run(() => {
+                    using PyObject state = python.Object.GetAttr("state");
+                    using NDArray values = state.ToNDArray();
+                    return values.ToArray<float>();
+                });
+                float[] dotnetState = dotnet.State!.ToArray<float>();
+                Assert.AreEqual(BitConverter.SingleToUInt32Bits(pythonState[0]), BitConverter.SingleToUInt32Bits(dotnetState[0]), $"step({nanMaker}): x");
+                Assert.AreEqual(BitConverter.SingleToUInt32Bits(pythonState[2]), BitConverter.SingleToUInt32Bits(dotnetState[2]), $"step({nanMaker}): theta");
+                Assert.IsTrue(float.IsNaN(pythonState[1]) && float.IsNaN(pythonState[3]), $"step({nanMaker}): Gymnasium's speeds are NaN");
+                Assert.IsTrue(float.IsNaN(dotnetState[1]) && float.IsNaN(dotnetState[3]), $"step({nanMaker}): Gym.NET's speeds are NaN");
+                ByteContract.AssertSame($"rng after step({nanMaker})", Outcome.CapturePython(() => python.Object.GetAttr("rng")), Outcome.Capture(() => dotnet.Rng));
+            }
         }
 
         /// <summary>
         ///     Python scalars through the untyped step (a .NET number is the Python scalar jit makes a weak 0-d array of): ints,
-        ///     bools and floats push as their sign says, an int beyond int32 fails at jit's parsing and <c>None</c> at the
+        ///     bools and floats push as their sign says, complex numbers by their complex64 sign's real part (DR-132), an int beyond int32 fails at jit's parsing and <c>None</c> at the
         ///     subtraction, each after the key was split; the step result, the key and the state after each.
         /// </summary>
         [TestMethod]
@@ -165,7 +227,7 @@ namespace Gym.Tests.Parity.Tests.Envs {
             SkipOffXlaFmaCpu("CartPole's transition");
             var values = new (string Text, object? Value)[] {
                 ("1", 1L), ("0", 0L), ("True", true), ("False", false), ("0.5", 0.5), ("1.5", 1.5), ("-3", -3L), ("2**31", 2147483648L),
-                ("-2**31 - 1", -2147483649L), ("None", null), ("1 again", 1L),
+                ("-2**31 - 1", -2147483649L), ("None", null), ("1+1j", new Complex(1, 1)), ("0.5-2j (no force)", new Complex(0.5, -2)), ("1 again", 1L),
             };
             using PyRef python = PyRef.Of(() => Python.gymnasium.envs.phys2d.cartpole.CartPoleJaxEnv());
             using var dotnet = new CartPoleJaxEnv();
@@ -291,7 +353,8 @@ namespace Gym.Tests.Parity.Tests.Envs {
         /// <summary>
         ///     The jitted functional env called directly (the env's <c>func_env</c>), with the defaults compiled in and with
         ///     params traced (Gymnasium's other program): <c>initial</c> for 200 keys, then <c>transition</c>, <c>observation</c>,
-        ///     <c>reward</c> and <c>terminal</c> from 600 random float32 states with both actions, the angles spread over every
+        ///     <c>reward</c> and <c>terminal</c> from 600 random float32 states with both actions and a complex one (DR-132: the
+        ///     real part of its complex64 sign through either program, <c>force_mag=5.0</c>'s too), the angles spread over every
         ///     range XLA's <c>sin</c>/<c>cos</c> reduce differently (to 1e30), subnormals and both thresholds' edges included.
         /// </summary>
         [TestMethod]
@@ -313,6 +376,8 @@ namespace Gym.Tests.Parity.Tests.Envs {
             using var env = new CartPoleJaxEnv();
             CartPoleFunctional dotnet = env.FuncEnv;
             var random = new Random(126);
+            // The complex actions draw from their own generator, so the states stay the ones the real actions were checked on.
+            var complexRandom = new Random(132);
             foreach ((string text, Dictionary<string, object?>? kwargs) in paramSets) {
                 using PyRef pythonParams = kwargs is null ? PyRef.Of(() => PyConvert.ToPython(null)) : PyRef.Of(() => Python.gymnasium.envs.phys2d.cartpole.CartPoleParams(kwargs));
                 CartPoleParams? dotnetParams = kwargs is null ? null : dotnet.GetDefaultParams(kwargs);
@@ -332,6 +397,12 @@ namespace Gym.Tests.Parity.Tests.Envs {
                         string what = $"{text}: state #{i} [{string.Join(", ", state.ToArray<float>().Select(v => ValueFacts.FormatNumber(v)))}] action {move}";
                         AssertFunctionsSame(what, python.Object, pythonParams, dotnet, dotnetParams, state, action, stepKey);
                     }
+
+                    // Both parts in [-3, 3]: a finite complex64 sign, so every result is finite and compared whole.
+                    var complexMove = new Complex(complexRandom.NextDouble() * 6 - 3, complexRandom.NextDouble() * 6 - 3);
+                    using NDArray complexAction = NDArray.Scalar(complexMove);
+                    AssertFunctionsSame($"{text}: state #{i} [{string.Join(", ", state.ToArray<float>().Select(v => ValueFacts.FormatNumber(v)))}] action {complexMove}",
+                        python.Object, pythonParams, dotnet, dotnetParams, state, complexAction, stepKey);
                 }
             }
         }
@@ -465,6 +536,46 @@ namespace Gym.Tests.Parity.Tests.Envs {
             using IVectorEnv dotnet = Gymnasium.MakeVec(id, numEnvs: 4, kwargs: kwargs is null ? null : new Info(kwargs));
             // A balancing push would keep the carts up until the limit; sampled pushes mix falls with truncations.
             VectorLockstep($"{id} x4 max_episode_steps={maxEpisodeSteps}", python, dotnet, seed: 21, steps: steps);
+        }
+
+        /// <summary>
+        ///     Batches of complex actions (DR-132), at the batch sizes where XLA's complex program places its scalar remainder as
+        ///     the real program does (the vector env's remarks list the sizes where it does not): 60 steps of seeded complex
+        ///     actions with both parts in [-3, 3], every result whole (rewards as float64) and the state, key, counters and
+        ///     pending autoresets after every call, through falls and autoresets.
+        /// </summary>
+        /// <param name="numEnvs">The batch size.</param>
+        [TestMethod]
+        [DataRow(1)]
+        [DataRow(2)]
+        [DataRow(3)]
+        [DataRow(5)]
+        [DataRow(9)]
+        [DataRow(12)]
+        [DataRow(15)]
+        [DataRow(17)]
+        [DataRow(22)]
+        [DataRow(33)]
+        [DataRow(57)]
+        [DataRow(100)]
+        public void GymNet_VectorComplexActions_MatchGymnasium(int numEnvs) {
+            SkipOffXlaVectorReferenceCpu("the vmapped CartPole step with complex actions");
+            using PyRef python = PyRef.Of(() => Python.gymnasium.make_vec(Id, numEnvs));
+            using IVectorEnv dotnet = Gymnasium.MakeVec(Id, numEnvs: numEnvs);
+            string label = $"{Id} x{numEnvs}, complex actions";
+            ByteContract.AssertSame($"{label}: reset(seed={numEnvs})", Outcome.CapturePython(() => Python.gymnasium.Env.reset(python.Object, numEnvs)),
+                Outcome.Capture(() => VectorEnvLiveParityTests.ResetTuple(dotnet.Reset(numEnvs))));
+            var random = new Random(numEnvs);
+            for (int i = 1; i <= 60; i++) {
+                using NDArray actions = np.array(Enumerable.Range(0, numEnvs).Select(_ => new Complex(random.NextDouble() * 6 - 3, random.NextDouble() * 6 - 3)).ToArray());
+                ByteContract.AssertSame($"{label}: step #{i}",
+                    Outcome.CapturePython(() => {
+                        using PyObject value = actions.ToNumpyCopy();
+                        return Python.evalStmts(StepFloat64RewardsStatements, "result", ("env", python.Object), ("actions", value));
+                    }),
+                    Outcome.Capture(() => VectorEnvLiveParityTests.StepTuple(dotnet.Step(actions))));
+                AssertVectorAttributesSame($"{label}: after step #{i}", python, dotnet);
+            }
         }
 
         /// <summary>

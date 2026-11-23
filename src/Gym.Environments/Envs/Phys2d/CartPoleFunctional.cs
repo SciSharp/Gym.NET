@@ -91,8 +91,10 @@ namespace Gym.Environments.Envs.Phys2d {
     ///     <para>
     ///     The action is a 0-d number, and only the sign of <c>action - 0.5</c> matters (DR-123): 1, <c>True</c> or 0.7 push
     ///     right, 0 or -3 left, exactly 0.5 not at all, NaN gives NaN velocities. <c>None</c> raises Python's <c>TypeError</c>, and
-    ///     an action with dimensions raises JAX's concatenate <c>TypeError</c>, as Gymnasium's do. Footgun: a complex action, which
-    ///     Gymnasium computes in complex64 before dropping the imaginary part, is refused here (<c>TypeError</c>).
+    ///     an action with dimensions raises JAX's concatenate <c>TypeError</c>, as Gymnasium's do. A complex action computes in
+    ///     complex64 as Gymnasium's does (DR-132): only the real part of <c>sign(action - 0.5)</c> reaches the state, so
+    ///     <c>0.5 + 1j</c> pushes not at all and <c>1 + 1j</c> with 4.47 newtons; Gymnasium's NumPy <c>ComplexWarning</c> for
+    ///     the dropped imaginary parts is not issued (DR-133).
     ///     </para>
     ///     <para>
     ///     The functions compute Gymnasium's jitted results; the un-jitted <c>CartPoleFunctional()</c> rounds each product on
@@ -172,7 +174,7 @@ namespace Gym.Environments.Envs.Phys2d {
         /// <returns>The new float32 <c>(4,)</c> state, which the caller owns.</returns>
         /// <exception cref="TypeError">
         ///     Thrown for <see langword="null"/> (<c>unsupported operand type(s) for -: 'NoneType' and 'float'</c>), an action with
-        ///     dimensions (JAX's concatenate error), a complex action, or a state that is not a float <c>(4,)</c> array.
+        ///     dimensions (JAX's concatenate error), or a state that is not a float <c>(4,)</c> array.
         /// </exception>
         /// <remarks>Reference: <see href="https://github.com/Farama-Foundation/Gymnasium/blob/8ba8c3a63bb4e000b7f33923f43d292acac07be1/gymnasium/envs/phys2d/cartpole.py#L67">gymnasium/envs/phys2d/cartpole.py</see>.</remarks>
         protected override NDArray TransitionCore(NDArray state, NDArray action, object? rng, CartPoleParams? @params) {
@@ -301,7 +303,7 @@ namespace Gym.Environments.Envs.Phys2d {
         ///     <c>thetaacc</c>'s numerator differs: <c>fma(sin, 9.8, -cos * temp)</c> against <c>fma(-cos, temp, sin * 9.8)</c>.
         /// </summary>
         /// <param name="s">The state <c>[x, x_dot, theta, theta_dot]</c>, flushed.</param>
-        /// <param name="sign">The sign of <c>action - 0.5</c>: -1, 0, 1 or NaN.</param>
+        /// <param name="sign">The sign of <c>action - 0.5</c>: -1, 0, 1 or NaN, or a complex action's sign's real part (<see cref="ActionSign"/>); the force is <c>sign * 10</c>, one rounding.</param>
         /// <param name="vectorBody">Whether the vector program's fusion applies to the numerator.</param>
         /// <param name="tailThetaDot">
         ///     Whether <c>theta_dot</c> takes the single program's numerator while the other components take the vector one: the
@@ -330,7 +332,7 @@ namespace Gym.Environments.Envs.Phys2d {
 
         /// <summary>One step of the program jit compiles for explicit params: every param a float32 input, every division true.</summary>
         /// <param name="s">The state, flushed.</param>
-        /// <param name="sign">The sign of <c>action - 0.5</c>.</param>
+        /// <param name="sign">The sign of <c>action - 0.5</c>, or a complex action's sign's real part (<see cref="ActionSign"/>).</param>
         /// <param name="params">The params.</param>
         /// <param name="next">Receives the four new values.</param>
         internal static void StepWithParams(float[] s, float sign, CartPoleParams @params, Span<float> next) {
@@ -371,11 +373,19 @@ namespace Gym.Environments.Envs.Phys2d {
 
         /// <summary>
         ///     The sign of <c>action - 0.5</c> as jit computes it (DR-123): any real dtype, the subtraction in the action's
-        ///     float type (exact for every dtype near 0.5, so only the true sign shows), 0.5 itself giving +0 and NaN NaN.
+        ///     float type (exact for every dtype near 0.5, so only the true sign shows), 0.5 itself giving +0 and NaN NaN. For a
+        ///     complex action, the real part of its complex64 sign (DR-132), the only part that reaches the state.
         /// </summary>
         /// <param name="action">The action.</param>
-        /// <returns>-1, +0, 1 or NaN.</returns>
-        /// <exception cref="TypeError">Thrown for <see langword="null"/>, an action with dimensions, or a complex action.</exception>
+        /// <returns>-1, +0, 1 or NaN; for a complex action a value in [-1, 1] (or NaN).</returns>
+        /// <exception cref="TypeError">Thrown for <see langword="null"/> or an action with dimensions.</exception>
+        /// <remarks>
+        ///     A complex action computes in complex64 as jit converts it (each part of NumSharp's complex128 rounded to float32):
+        ///     the force <c>sign * force_mag</c> is complex, and so are <c>temp</c>, <c>thetaacc</c>, <c>xacc</c> and the new
+        ///     speeds, but no step multiplies two complex values, so their real parts follow the real program with the sign's
+        ///     real part as the sign, and <c>jnp.array(..., dtype=float32)</c> keeps only those (with NumPy's
+        ///     <c>ComplexWarning</c>, which Gym.NET does not issue, DR-133). Measured exact against JAX (DR-132).
+        /// </remarks>
         internal static float ActionSign(NDArray? action) {
             if (action is null)
                 throw new TypeError("unsupported operand type(s) for -: 'NoneType' and 'float'");
@@ -387,11 +397,20 @@ namespace Gym.Environments.Envs.Phys2d {
             }
 
             if (a.DType == JaxDType.Complex64)
-                throw new TypeError("CartPoleFunctional takes a real action: Gymnasium computes a complex one in complex64 and drops its imaginary part, which Gym.NET does not reproduce.");
+                return ComplexActionSign(a.Real[0], a.Imag![0]);
             double value = a.Real[0];
             // value - 0.5 in the action's float type is exact near 0.5, and far from it rounding cannot flip the sign.
             return double.IsNaN(value) ? float.NaN : (value > 0.5 ? 1f : value < 0.5 ? -1f : 0f);
         }
+
+        /// <summary>
+        ///     The real part of <c>sign(action - 0.5)</c> for a complex64 action (DR-132): the subtraction in complex64 (the real
+        ///     part minus 0.5 in float32, the imaginary part as it is), then XLA's complex sign.
+        /// </summary>
+        /// <param name="re">The action's real part, already a float32 value (jit's complex64 conversion).</param>
+        /// <param name="im">The action's imaginary part, already a float32 value.</param>
+        /// <returns>The sign's real part, the value <see cref="StepConstants"/> and <see cref="StepWithParams"/> take as the sign.</returns>
+        internal static float ComplexActionSign(double re, double im) => ComplexSignReal(Sub(F((float)re), 0.5f), F((float)im));
 
         /// <summary>
         ///     Reads a state as the four float32 values jit sees: a float32 array as it is, a float64 one rounded (jit's x32

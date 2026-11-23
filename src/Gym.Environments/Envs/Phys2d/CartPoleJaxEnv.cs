@@ -177,10 +177,10 @@ namespace Gym.Environments.Envs.Phys2d {
         ///     Pushes the cart: splits the key, then the functional env's transition, observation, reward and terminal flag, in
         ///     Gymnasium's order; the state moves before <c>float(reward)</c> is taken.
         /// </summary>
-        /// <param name="action">A 0-d number: above 0.5 pushes right, below left (DR-123); <see langword="null"/> is <c>None</c>.</param>
+        /// <param name="action">A 0-d number: above 0.5 pushes right, below left (DR-123); a complex one by its complex64 sign's real part (DR-132); <see langword="null"/> is <c>None</c>.</param>
         /// <returns>The new observation (a new float32 <c>(4,)</c> array), the reward 1.0, whether the pole fell or the cart left, <c>truncated=False</c>, and an empty info.</returns>
         /// <exception cref="AttributeError">Thrown before the first reset (<c>'CartPoleJaxEnv' object has no attribute 'state'</c>), after the key was split.</exception>
-        /// <exception cref="TypeError">Thrown for <c>None</c>, an action with dimensions, a complex action, and a value JAX cannot read as an array.</exception>
+        /// <exception cref="TypeError">Thrown for <c>None</c>, an action with dimensions, and a value JAX cannot read as an array.</exception>
         /// <exception cref="OverflowError">Thrown through the untyped step for an integer outside int32, jit's message.</exception>
         /// <remarks>Reference: <see href="https://github.com/Farama-Foundation/Gymnasium/blob/8ba8c3a63bb4e000b7f33923f43d292acac07be1/gymnasium/envs/functional_jax_env.py#L73">gymnasium/envs/functional_jax_env.py</see>.</remarks>
         public override StepResult<NDArray> Step(NDArray action) {

@@ -25,10 +25,10 @@ namespace Gym.Tests.Parity.Oracle {
     internal static class PyConvert {
         /// <summary>
         ///     Converts a CLR value to the Python value a Gymnasium user would pass: <see langword="null"/> is <c>None</c>,
-        ///     booleans, integers (any width, <see cref="BigInteger"/> included), floating-point numbers and strings map to
-        ///     their Python types, an <see cref="NDArray"/> becomes a NumPy copy, and containers convert recursively: a
-        ///     string-keyed dictionary (Gym.NET's <c>Info</c> included) to a <c>dict</c> in its order, an
-        ///     <see cref="ITuple"/> to a <c>tuple</c>, any other list or array to a <c>list</c>.
+        ///     booleans, integers (any width, <see cref="BigInteger"/> included), floating-point numbers, complex numbers
+        ///     (<see cref="Complex"/>) and strings map to their Python types, an <see cref="NDArray"/> becomes a NumPy copy,
+        ///     and containers convert recursively: a string-keyed dictionary (Gym.NET's <c>Info</c> included) to a <c>dict</c>
+        ///     in its order, an <see cref="ITuple"/> to a <c>tuple</c>, any other list or array to a <c>list</c>.
         /// </summary>
         /// <param name="value">The value.</param>
         /// <returns>A new owned reference.</returns>
@@ -51,6 +51,9 @@ namespace Gym.Tests.Parity.Oracle {
                     return new PyFloat(d);
                 case float f:
                     return new PyFloat(f);
+                case Complex c:
+                    // A Python complex: jit reads it as a weakly typed complex64 scalar, as it reads a float as float32.
+                    return Python.builtins.complex(c.Real, c.Imaginary);
                 case string text:
                     return new PyString(text);
                 case NDArray array:

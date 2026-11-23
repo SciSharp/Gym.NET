@@ -3,11 +3,13 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Numerics;
 using Gym.Environments.Envs.Phys2d;
 using Gym.Envs;
 using Gym.Envs.Registration;
 using Gym.Exceptions;
 using Gym.Observations;
+using Gym.Utils;
 using Gym.Vector;
 using Gym.Wrappers;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -273,6 +275,39 @@ namespace Gym.Tests.Envs.Phys2d {
         }
 
         /// <summary>
+        ///     Complex CartPole actions compute in complex64 as Gymnasium's jit does (DR-132): from <c>reset(seed=3)</c>, a
+        ///     complex128 <c>1+1j</c>, the Python scalar <c>1+1j</c> through the untyped step and <c>0.2-3j</c> give Gymnasium's
+        ///     states bit for bit (only the real part of the complex64 sign reaches them), and so does a batch of three with
+        ///     <c>[1+1j, 0.2-3j, 0.5+0j]</c> from <c>reset(seed=0)</c>; no warning is issued (DR-133).
+        /// </summary>
+        [TestMethod]
+        public void ComplexActions_ComputeAsComplex64() {
+            using WarningCatcher catcher = Warnings.Catch();
+            using (var env = new CartPoleJaxEnv()) {
+                env.Reset(3).Dispose();
+                using (NDArray action = NDArray.Scalar(new Complex(1, 1)))
+                using (StepResult<NDArray> step = env.Step(action))
+                    CollectionAssert.AreEqual(new uint[] { 3175938394, 1038217108, 3164589463, 3190693299 }, Words(step.Observation), "complex128 1+1j");
+                using (StepResult<object?> step = ((IEnv)env).Step(new Complex(1, 1)))
+                    CollectionAssert.AreEqual(new uint[] { 3175346117, 1049124374, 3166415202, 3197973684 }, Words((NDArray)step.Observation!), "the Python scalar 1+1j");
+                using (NDArray action = NDArray.Scalar(new Complex(0.2, -3)))
+                using (StepResult<NDArray> step = env.Step(action))
+                    CollectionAssert.AreEqual(new uint[] { 3173916200, 1047654697, 3169712048, 3197237990 }, Words(step.Observation), "0.2-3j");
+            }
+
+            using (var carts = new CartPoleJaxVectorEnv(3)) {
+                carts.Reset(0).Dispose();
+                using NDArray actions = np.array(new[] { new Complex(1, 1), new Complex(0.2, -3), new Complex(0.5, 0) });
+                using VectorStepResult<NDArray> step = carts.Step(actions);
+                CollectionAssert.AreEqual(new uint[] {
+                    3165472399, 1044097879, 3155815166, 3183208642, 3173211225, 3174105065, 3172242179, 1028034655, 3168437808, 1023669401, 3175683135, 3166644610,
+                }, Words(step.Observations), "a batch of three complex actions");
+            }
+
+            Assert.AreEqual(0, catcher.Records.Count, "no ComplexWarning (DR-133)");
+        }
+
+        /// <summary>
         ///     The params dataclasses print as Gymnasium's (CartPole's <c>polemass_length</c> is Gymnasium's <c>0.1 + 0.5</c>),
         ///     and <c>get_default_params</c> refuses an unknown field with Python's text.
         /// </summary>
@@ -341,6 +376,14 @@ namespace Gym.Tests.Envs.Phys2d {
             single.Reset(3).Dispose();
             single.Dispose();
             single.Dispose();
+        }
+
+        /// <summary>A float32 array's elements as their bit patterns, as unsigned words in C order (for lists copied from Python's <c>struct</c> output).</summary>
+        /// <param name="array">The float32 array.</param>
+        /// <returns>The words.</returns>
+        private static uint[] Words(NDArray array) {
+            Assert.AreEqual(NPTypeCode.Single, array.typecode, "a float32 array");
+            return array.ToArray<float>().Select(BitConverter.SingleToUInt32Bits).ToArray();
         }
 
         /// <summary>A float32 array's elements as their bit patterns, uppercase hex, space-separated, in C order.</summary>

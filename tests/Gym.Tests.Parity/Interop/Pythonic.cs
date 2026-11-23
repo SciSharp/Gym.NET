@@ -161,6 +161,18 @@ namespace Gym.Tests.Parity {
                 return function.Invoke(x);
             }
 
+            /// <summary><c>complex(real, imag)</c>: a Python complex number (two float64 parts), as a .NET <see cref="System.Numerics.Complex"/> crosses.</summary>
+            /// <param name="real">The real part.</param>
+            /// <param name="imag">The imaginary part.</param>
+            /// <returns>A new owned reference to the <c>complex</c>.</returns>
+            /// <exception cref="PythonException">Thrown when <c>complex()</c> raises.</exception>
+            internal static PyObject complex(double real, double imag) {
+                using PyObject function = PythonRuntime.Builtins.GetAttr("complex");
+                using var re = new PyFloat(real);
+                using var im = new PyFloat(imag);
+                return function.Invoke(re, im);
+            }
+
             /// <summary><c>getattr(obj, name)</c>: plain attribute access (<c>env.gravity</c>), which a wrapper does not forward.</summary>
             /// <param name="obj">The object; stays owned by the caller.</param>
             /// <param name="name">The attribute.</param>
