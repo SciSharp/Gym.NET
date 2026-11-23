@@ -3127,6 +3127,236 @@ namespace Gym.Tests.Parity {
                     }
                 }
 
+                /// <summary><c>gymnasium.envs.phys2d</c>: the JAX phys2d envs, their functional cores, params and vector envs (DR-125).</summary>
+                internal static class phys2d {
+                    /// <summary><c>gymnasium.envs.phys2d.cartpole</c>.</summary>
+                    internal static class cartpole {
+                        /// <summary>The module's name.</summary>
+                        private const string Module = "gymnasium.envs.phys2d.cartpole";
+
+                        /// <summary><c>CartPoleJaxEnv(render_mode=..., **kwargs)</c>: the bare env, without <c>make</c>'s wrappers.</summary>
+                        /// <param name="render_mode">The render mode, or <see langword="null"/>.</param>
+                        /// <param name="kwargs">More keyword arguments in Python spelling (<c>options</c>), or <see langword="null"/>.</param>
+                        /// <returns>A new owned reference to the env.</returns>
+                        /// <exception cref="PythonException">Thrown when the constructor raises.</exception>
+                        internal static PyObject CartPoleJaxEnv(string? render_mode = null, IReadOnlyDictionary<string, object?>? kwargs = null) =>
+                            Construct(Module, "CartPoleJaxEnv", render_mode, kwargs);
+
+                        /// <summary><c>CartPoleJaxVectorEnv(num_envs, render_mode=..., max_episode_steps=..., **kwargs)</c>: the bare vector env.</summary>
+                        /// <param name="num_envs">The number of carts.</param>
+                        /// <param name="render_mode">The render mode, or <see langword="null"/>.</param>
+                        /// <param name="max_episode_steps">The time limit (Gymnasium's default 200).</param>
+                        /// <returns>A new owned reference to the vector env.</returns>
+                        /// <exception cref="PythonException">Thrown when the constructor raises.</exception>
+                        internal static PyObject CartPoleJaxVectorEnv(long num_envs, string? render_mode = null, long max_episode_steps = 200) =>
+                            ConstructVector(Module, "CartPoleJaxVectorEnv", num_envs, render_mode, max_episode_steps);
+
+                        /// <summary><c>CartPoleFunctional()</c>: the functional env, not jitted (its functions run op by op, eagerly).</summary>
+                        /// <returns>A new owned reference.</returns>
+                        /// <exception cref="PythonException">Thrown when the import fails.</exception>
+                        internal static PyObject CartPoleFunctional() {
+                            using PyObject type = PythonRuntime.Import(Module).GetAttr("CartPoleFunctional");
+                            return type.Invoke();
+                        }
+
+                        /// <summary><c>CartPoleParams(**kwargs)</c>: a params instance, whose fields a jitted function traces.</summary>
+                        /// <param name="kwargs">The fields in Python spelling, or <see langword="null"/> for the defaults.</param>
+                        /// <returns>A new owned reference to the dataclass.</returns>
+                        /// <exception cref="PythonException">Thrown for an unknown field (<c>TypeError</c>).</exception>
+                        internal static PyObject CartPoleParams(IReadOnlyDictionary<string, object?>? kwargs = null) {
+                            using PyObject type = PythonRuntime.Import(Module).GetAttr("CartPoleParams");
+                            using PyDict arguments = Oracle.PyConvert.ToKwargs(kwargs);
+                            return type.Invoke(Array.Empty<PyObject>(), arguments);
+                        }
+                    }
+
+                    /// <summary><c>gymnasium.envs.phys2d.pendulum</c>.</summary>
+                    internal static class pendulum {
+                        /// <summary>The module's name.</summary>
+                        private const string Module = "gymnasium.envs.phys2d.pendulum";
+
+                        /// <summary><c>PendulumJaxEnv(render_mode=..., **kwargs)</c>: the bare env, without <c>make</c>'s wrappers.</summary>
+                        /// <param name="render_mode">The render mode, or <see langword="null"/>.</param>
+                        /// <param name="kwargs">More keyword arguments in Python spelling (<c>options</c>), or <see langword="null"/>.</param>
+                        /// <returns>A new owned reference to the env.</returns>
+                        /// <exception cref="PythonException">Thrown when the constructor raises.</exception>
+                        internal static PyObject PendulumJaxEnv(string? render_mode = null, IReadOnlyDictionary<string, object?>? kwargs = null) =>
+                            Construct(Module, "PendulumJaxEnv", render_mode, kwargs);
+
+                        /// <summary><c>PendulumJaxVectorEnv(num_envs, render_mode=..., max_episode_steps=..., **kwargs)</c>: the bare vector env.</summary>
+                        /// <param name="num_envs">The number of pendulums.</param>
+                        /// <param name="render_mode">The render mode, or <see langword="null"/>.</param>
+                        /// <param name="max_episode_steps">The time limit (Gymnasium's default 200).</param>
+                        /// <returns>A new owned reference to the vector env.</returns>
+                        /// <exception cref="PythonException">Thrown when the constructor raises.</exception>
+                        internal static PyObject PendulumJaxVectorEnv(long num_envs, string? render_mode = null, long max_episode_steps = 200) =>
+                            ConstructVector(Module, "PendulumJaxVectorEnv", num_envs, render_mode, max_episode_steps);
+
+                        /// <summary><c>PendulumFunctional()</c>: the functional env, not jitted (its functions run op by op, eagerly).</summary>
+                        /// <returns>A new owned reference.</returns>
+                        /// <exception cref="PythonException">Thrown when the import fails.</exception>
+                        internal static PyObject PendulumFunctional() {
+                            using PyObject type = PythonRuntime.Import(Module).GetAttr("PendulumFunctional");
+                            return type.Invoke();
+                        }
+
+                        /// <summary><c>PendulumParams(**kwargs)</c>: a params instance, whose fields a jitted function traces.</summary>
+                        /// <param name="kwargs">The fields in Python spelling, or <see langword="null"/> for the defaults.</param>
+                        /// <returns>A new owned reference to the dataclass.</returns>
+                        /// <exception cref="PythonException">Thrown for an unknown field (<c>TypeError</c>).</exception>
+                        internal static PyObject PendulumParams(IReadOnlyDictionary<string, object?>? kwargs = null) {
+                            using PyObject type = PythonRuntime.Import(Module).GetAttr("PendulumParams");
+                            using PyDict arguments = Oracle.PyConvert.ToKwargs(kwargs);
+                            return type.Invoke(Array.Empty<PyObject>(), arguments);
+                        }
+                    }
+
+                    /// <summary>
+                    ///     A phys2d functional env's functions with an optional <c>params</c> keyword: left out, the function runs with
+                    ///     the class's defaults compiled in; given, a jitted function traces its fields (another compiled program).
+                    /// </summary>
+                    internal static class FuncEnv {
+                        /// <summary><c>f.initial(rng[, params=params])</c>.</summary>
+                        /// <param name="f">The functional env.</param>
+                        /// <param name="rng">The key; stays owned by the caller.</param>
+                        /// <param name="params">The params, or <see langword="null"/> to leave the keyword out; stays owned by the caller.</param>
+                        /// <returns>A new owned reference to the state.</returns>
+                        /// <exception cref="PythonException">Thrown when the function raises.</exception>
+                        internal static PyObject initial(PyObject f, PyObject rng, PyObject? @params = null) => Call(f, "initial", @params, rng);
+
+                        /// <summary><c>f.transition(state, action, rng[, params=params])</c>.</summary>
+                        /// <param name="f">The functional env.</param>
+                        /// <param name="state">The state; stays owned by the caller.</param>
+                        /// <param name="action">The action; stays owned by the caller.</param>
+                        /// <param name="rng">The key; stays owned by the caller.</param>
+                        /// <param name="params">The params, or <see langword="null"/> to leave the keyword out; stays owned by the caller.</param>
+                        /// <returns>A new owned reference to the next state.</returns>
+                        /// <exception cref="PythonException">Thrown when the function raises.</exception>
+                        internal static PyObject transition(PyObject f, PyObject state, PyObject action, PyObject rng, PyObject? @params = null) =>
+                            Call(f, "transition", @params, state, action, rng);
+
+                        /// <summary><c>f.observation(state, rng[, params=params])</c>.</summary>
+                        /// <param name="f">The functional env.</param>
+                        /// <param name="state">The state; stays owned by the caller.</param>
+                        /// <param name="rng">The key; stays owned by the caller.</param>
+                        /// <param name="params">The params, or <see langword="null"/> to leave the keyword out; stays owned by the caller.</param>
+                        /// <returns>A new owned reference to the observation.</returns>
+                        /// <exception cref="PythonException">Thrown when the function raises.</exception>
+                        internal static PyObject observation(PyObject f, PyObject state, PyObject rng, PyObject? @params = null) => Call(f, "observation", @params, state, rng);
+
+                        /// <summary><c>f.reward(state, action, next_state, rng[, params=params])</c>.</summary>
+                        /// <param name="f">The functional env.</param>
+                        /// <param name="state">The state before; stays owned by the caller.</param>
+                        /// <param name="action">The action; stays owned by the caller.</param>
+                        /// <param name="nextState">The state after; stays owned by the caller.</param>
+                        /// <param name="rng">The key; stays owned by the caller.</param>
+                        /// <param name="params">The params, or <see langword="null"/> to leave the keyword out; stays owned by the caller.</param>
+                        /// <returns>A new owned reference to the reward.</returns>
+                        /// <exception cref="PythonException">Thrown when the function raises.</exception>
+                        internal static PyObject reward(PyObject f, PyObject state, PyObject action, PyObject nextState, PyObject rng, PyObject? @params = null) =>
+                            Call(f, "reward", @params, state, action, nextState, rng);
+
+                        /// <summary><c>f.terminal(state, rng[, params=params])</c>.</summary>
+                        /// <param name="f">The functional env.</param>
+                        /// <param name="state">The state; stays owned by the caller.</param>
+                        /// <param name="rng">The key; stays owned by the caller.</param>
+                        /// <param name="params">The params, or <see langword="null"/> to leave the keyword out; stays owned by the caller.</param>
+                        /// <returns>A new owned reference to the flag.</returns>
+                        /// <exception cref="PythonException">Thrown when the function raises.</exception>
+                        internal static PyObject terminal(PyObject f, PyObject state, PyObject rng, PyObject? @params = null) => Call(f, "terminal", @params, state, rng);
+
+                        /// <summary><c>f.render_init(**kwargs)</c>: a new screen and clock (and, for Pendulum, no torque).</summary>
+                        /// <param name="f">The functional env.</param>
+                        /// <param name="kwargs">The keywords in Python spelling (<c>screen_width</c>, <c>screen_height</c>), or <see langword="null"/>.</param>
+                        /// <returns>A new owned reference to the render state.</returns>
+                        /// <exception cref="PythonException">Thrown when the function raises (an unknown keyword's <c>TypeError</c>).</exception>
+                        internal static PyObject render_init(PyObject f, IReadOnlyDictionary<string, object?>? kwargs = null) {
+                            using PyObject function = f.GetAttr("render_init");
+                            using PyDict arguments = Oracle.PyConvert.ToKwargs(kwargs);
+                            return function.Invoke(Array.Empty<PyObject>(), arguments);
+                        }
+
+                        /// <summary><c>f.render_image(state, render_state[, params=params])</c>: the next render state and the frame.</summary>
+                        /// <param name="f">The functional env.</param>
+                        /// <param name="state">The state; stays owned by the caller.</param>
+                        /// <param name="renderState">The render state; stays owned by the caller.</param>
+                        /// <param name="params">The params, or <see langword="null"/> to leave the keyword out; stays owned by the caller.</param>
+                        /// <returns>A new owned reference to the <c>(render_state, frame)</c> tuple.</returns>
+                        /// <exception cref="PythonException">Thrown when the function raises.</exception>
+                        internal static PyObject render_image(PyObject f, PyObject state, PyObject renderState, PyObject? @params = null) =>
+                            Call(f, "render_image", @params, state, renderState);
+
+                        /// <summary>Calls one of the functions with positional arguments and, when given, the <c>params</c> keyword.</summary>
+                        /// <param name="f">The functional env.</param>
+                        /// <param name="name">The function's name.</param>
+                        /// <param name="params">The params, or <see langword="null"/> to leave the keyword out.</param>
+                        /// <param name="args">The positional arguments; they stay owned by the caller.</param>
+                        /// <returns>A new owned reference to the result.</returns>
+                        /// <exception cref="PythonException">Thrown when the function raises.</exception>
+                        private static PyObject Call(PyObject f, string name, PyObject? @params, params PyObject[] args) {
+                            using PyObject function = f.GetAttr(name);
+                            if (@params is null)
+                                return function.Invoke(args);
+                            using var kwargs = new PyDict();
+                            kwargs["params"] = @params;
+                            return function.Invoke(args, kwargs);
+                        }
+                    }
+
+                    /// <summary>
+                    ///     A phys2d vector env's attributes (Gymnasium's <c>FunctionalJaxVectorEnv</c>): the batched state, the key, the
+                    ///     step counters and the pending autoresets, read by name through <c>builtins.getattr</c> and written here.
+                    /// </summary>
+                    internal static class FunctionalJaxVectorEnv {
+                        /// <summary><c>env.state = value</c>: injects the batch of states.</summary>
+                        /// <param name="env">The vector env.</param>
+                        /// <param name="value">The states; stays owned by the caller (the env keeps its own reference).</param>
+                        /// <exception cref="PythonException">Thrown when the assignment fails.</exception>
+                        internal static void state(PyObject env, PyObject value) => env.SetAttr("state", value);
+
+                        /// <summary><c>env.rng = value</c>: replaces the key the next call splits.</summary>
+                        /// <param name="env">The vector env.</param>
+                        /// <param name="value">The key; stays owned by the caller (the env keeps its own reference).</param>
+                        /// <exception cref="PythonException">Thrown when the assignment fails.</exception>
+                        internal static void rng(PyObject env, PyObject value) => env.SetAttr("rng", value);
+                    }
+
+                    /// <summary>Builds a phys2d single env by class name with <c>render_mode</c> and more keywords.</summary>
+                    /// <param name="module">The module.</param>
+                    /// <param name="className">The class.</param>
+                    /// <param name="renderMode">The render mode, or <see langword="null"/>.</param>
+                    /// <param name="kwargs">More keyword arguments in Python spelling, or <see langword="null"/>.</param>
+                    /// <returns>A new owned reference to the env.</returns>
+                    /// <exception cref="PythonException">Thrown when the constructor raises.</exception>
+                    private static PyObject Construct(string module, string className, string? renderMode, IReadOnlyDictionary<string, object?>? kwargs) {
+                        using PyObject type = PythonRuntime.Import(module).GetAttr(className);
+                        using PyDict arguments = Oracle.PyConvert.ToKwargs(kwargs);
+                        using PyObject mode = Oracle.PyConvert.ToPython(renderMode);
+                        arguments["render_mode"] = mode;
+                        return type.Invoke(Array.Empty<PyObject>(), arguments);
+                    }
+
+                    /// <summary>Builds a phys2d vector env by class name with its three keywords.</summary>
+                    /// <param name="module">The module.</param>
+                    /// <param name="className">The class.</param>
+                    /// <param name="numEnvs">The number of sub-envs.</param>
+                    /// <param name="renderMode">The render mode, or <see langword="null"/>.</param>
+                    /// <param name="maxEpisodeSteps">The time limit.</param>
+                    /// <returns>A new owned reference to the vector env.</returns>
+                    /// <exception cref="PythonException">Thrown when the constructor raises.</exception>
+                    private static PyObject ConstructVector(string module, string className, long numEnvs, string? renderMode, long maxEpisodeSteps) {
+                        using PyObject type = PythonRuntime.Import(module).GetAttr(className);
+                        using var arguments = new PyDict();
+                        using var count = new PyInt(numEnvs);
+                        arguments["num_envs"] = count;
+                        using PyObject mode = Oracle.PyConvert.ToPython(renderMode);
+                        arguments["render_mode"] = mode;
+                        using var limit = new PyInt(maxEpisodeSteps);
+                        arguments["max_episode_steps"] = limit;
+                        return type.Invoke(Array.Empty<PyObject>(), arguments);
+                    }
+                }
+
                 /// <summary><c>gymnasium.envs.mujoco</c>.</summary>
                 internal static class mujoco {
                     /// <summary><c>gymnasium.envs.mujoco.utils</c>: the state vectors Gymnasium's MuJoCo tests compare.</summary>

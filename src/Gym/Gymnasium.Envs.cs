@@ -40,6 +40,24 @@ namespace Gym {
             /// <summary><c>Acrobot-v1</c>: <c>AcrobotEnv</c>, swinging the two links up, 500 steps, solved at -100.</summary>
             public const string AcrobotV1 = "Acrobot-v1";
 
+            /// <summary>
+            ///     <c>phys2d/CartPole-v0</c>: <c>CartPoleJaxEnv</c>, Gymnasium's JAX CartPole (float32 state, XLA's arithmetic, initial
+            ///     states from JAX's keys), 200 steps, solved at 195, no passive checker; <c>MakeVec</c> builds <c>CartPoleJaxVectorEnv</c>.
+            /// </summary>
+            public const string Phys2dCartPoleV0 = "phys2d/CartPole-v0";
+
+            /// <summary>
+            ///     <c>phys2d/CartPole-v1</c>: <c>CartPoleJaxEnv</c>, the same JAX CartPole for up to 500 steps, solved at 475, no
+            ///     passive checker; <c>MakeVec</c> builds <c>CartPoleJaxVectorEnv</c>.
+            /// </summary>
+            public const string Phys2dCartPoleV1 = "phys2d/CartPole-v1";
+
+            /// <summary>
+            ///     <c>phys2d/Pendulum-v0</c>: <c>PendulumJaxEnv</c>, Gymnasium's JAX Pendulum (<c>(1,)</c> float32 torques, XLA's
+            ///     arithmetic), 200 steps, no threshold, no passive checker; <c>MakeVec</c> builds <c>PendulumJaxVectorEnv</c>.
+            /// </summary>
+            public const string Phys2dPendulumV0 = "phys2d/Pendulum-v0";
+
             /// <summary><c>Blackjack-v1</c>: <c>BlackjackEnv</c> with Sutton and Barto's rules (<c>sab=True</c>, <c>natural=False</c>), no step limit.</summary>
             public const string BlackjackV1 = "Blackjack-v1";
 

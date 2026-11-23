@@ -4,6 +4,7 @@ using System.Linq;
 using Gym.Environments.Envs.Box2D;
 using Gym.Environments.Envs.Classic;
 using Gym.Environments.Envs.MuJoCo;
+using Gym.Environments.Envs.Phys2d;
 using Gym.Environments.Envs.Tabular;
 using Gym.Environments.Envs.ToyText;
 using Gym.Tests.Parity.Pair;
@@ -223,6 +224,36 @@ namespace Gym.Tests.Parity.Golden {
                 MaxSteps = 20,
                 FrameEvery = 1,
                 CreateDotNet = renderMode => new GymNetEnv(new BlackJackJaxEnv(renderMode: renderMode)),
+            },
+            // Gymnasium's JAX phys2d envs (DR-125, DR-126): XLA's fused float32 programs written in C#, so the dynamics do not
+            // depend on the platform; the frames do, through pygame's rotate_rad (the C runtime's cos/sin), as CartPole's.
+            // phys2d/CartPole-v1 under seeded actions until the pole falls: the float32 state from JAX's keys, every fused
+            // step, a frame every 5 steps.
+            new GoldenCase {
+                Suite = "phys2d",
+                Name = "CartPole-v1.sampled.seed0",
+                EnvId = "phys2d/CartPole-v1",
+                Seed = 0,
+                Actions = new GoldenActions.Sampled(0),
+                MaxSteps = 500,
+                FrameEvery = 5,
+                StateAttribute = "state",
+                PlatformDependence = "pygame's rotate_rad cos/sin in the frames",
+                CreateDotNet = renderMode => new GymNetEnv(new CartPoleJaxEnv(renderMode: renderMode)),
+            },
+            // phys2d/Pendulum-v0 under seeded torques for 200 steps (it never ends; the unwrapped env has no time limit):
+            // the torque's clip, the speed's, the reward's floor modulo, a frame every 20 steps.
+            new GoldenCase {
+                Suite = "phys2d",
+                Name = "Pendulum-v0.sampled.seed0",
+                EnvId = "phys2d/Pendulum-v0",
+                Seed = 0,
+                Actions = new GoldenActions.Sampled(0),
+                MaxSteps = 200,
+                FrameEvery = 20,
+                StateAttribute = "state",
+                PlatformDependence = "pygame's rotate_rad cos/sin in the frames",
+                CreateDotNet = renderMode => new GymNetEnv(new PendulumJaxEnv(renderMode: renderMode)),
             },
             // The box2d envs run on Gym.NET's managed Box2D, whose rotations call the C runtime's sinf/cosf, so their goldens
             // are strict on the reference platform only. LunarLander-v3 landed by Gymnasium's heuristic, a frame every 10

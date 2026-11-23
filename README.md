@@ -29,7 +29,7 @@
 ## What is Gym.NET?
 
 Gym.NET gives .NET code the environments that Python's Gymnasium gives reinforcement-learning research, without embedding
-CPython and without the GIL: the same `Env` contract (`Reset`, `Step`, spaces, wrappers, vector envs), the same 41
+CPython and without the GIL: the same `Env` contract (`Reset`, `Step`, spaces, wrappers, vector envs), the same 44
 environment ids and the same numbers, with vector environments that step on worker threads instead of processes. It is for
 training and evaluating agents in C#, for moving a Gymnasium experiment to .NET and checking that it still produces what it
 produced, and for writing new environments against a contract that is already known.
@@ -59,7 +59,7 @@ seeding, spaces, rendering, wrappers and vector envs.
 
 ## Environments
 
-One still for each of the 24 visually distinct environments of the showreel; every still opens its example project. All 41
+One still for each of the 24 visually distinct environments of the showreel; every still opens its example project. All 44
 ids are listed in [What is in 1.0](#what-is-in-10).
 
 | [**CartPole**][CartPole] | [**MountainCar**][MountainCar] | [**Pendulum**][Pendulum] | [**Acrobot**][Acrobot] |
@@ -133,7 +133,7 @@ dotnet add package Gym.NET.Environments
 
 | Package | What it brings |
 |---|---|
-| [Gym.NET.Environments](https://www.nuget.org/packages/Gym.NET.Environments) | The 41 environments with their Box2D and MuJoCo engines; brings Gym.NET and Gym.NET.Rendering |
+| [Gym.NET.Environments](https://www.nuget.org/packages/Gym.NET.Environments) | The 44 environments with their Box2D and MuJoCo engines; brings Gym.NET and Gym.NET.Rendering |
 | [Gym.NET](https://www.nuget.org/packages/Gym.NET) | The API alone, for writing your own environments: `Env<TObs, TAct>`, spaces, wrappers, the registry, vector envs, checkers |
 | [Gym.NET.Rendering](https://www.nuget.org/packages/Gym.NET.Rendering) | pygame's drawing in managed C#: the rasterizer behind the `rgb_array` frames, and Gymnasium's `play` |
 | [Gym.NET.Rendering.Avalonia](https://www.nuget.org/packages/Gym.NET.Rendering.Avalonia) | Optional: a window for `render_mode "human"` on Windows, Linux and macOS |
@@ -144,8 +144,8 @@ NumSharp.Lite reference ([migrating from 0.2](https://github.com/SciSharp/Gym.NE
 
 ## Features
 
-- **41 environment ids** - classic_control, box2d, toy_text, MuJoCo and Gymnasium's two JAX tabular envs (JAX's part
-  written in C#), with Gymnasium's names and versions, registered for `Gymnasium.Make` before `Main` runs. See
+- **44 environment ids** - classic_control, box2d, toy_text, MuJoCo and Gymnasium's five JAX envs, two tabular and three
+  phys2d (JAX's and XLA's parts written in C#), with Gymnasium's names and versions, registered for `Gymnasium.Make` before `Main` runs. See
   [Environments](#environments).
 - **Gymnasium's API in C#** - `Env<TObs, TAct>`, all ten spaces, `Gymnasium.Make`, `MakeVec` and `Register`, and every
   wrapper but Atari's and the JAX/PyTorch conversions. See
@@ -239,7 +239,7 @@ figure. Only these nine environments are measured. The method, the CarRacing and
 | Wrappers | Every Gymnasium wrapper but `AtariPreprocessing` and the JAX/PyTorch conversions: `TimeLimit`, `Autoreset`, `RecordEpisodeStatistics`, the observation, action and reward transforms (`ResizeObservation` over OpenCV's resize in C#, `FrameStackObservation`, `NormalizeObservation`, `ClipAction`, `NormalizeReward`, ...), `RecordVideo`, `HumanRendering`; each around an env of any type through `Make(id, wrappers: [...])` or `env.Wrap(...)` |
 | Vector envs | `VectorEnv<TObs, TAct>`, `SyncVectorEnv` in every autoreset mode, `AsyncVectorEnv` on worker threads, every vector wrapper, `CartPoleVectorEnv` |
 | Checkers | `EnvChecker.CheckEnv`, `PassiveChecker`, `EnvMatch` |
-| Environments | classic_control: CartPole-v0/v1, MountainCar-v0, MountainCarContinuous-v0, Pendulum-v1, Acrobot-v1. box2d: LunarLander-v3, LunarLanderContinuous-v3, BipedalWalker-v3, BipedalWalkerHardcore-v3, CarRacing-v3 (on Box2D 2.3.0 in managed C#). toy_text: FrozenLake-v1, FrozenLake8x8-v1, CliffWalking-v1, CliffWalkingSlippery-v1, Taxi-v4, Blackjack-v1. tabular: tabular/Blackjack-v0, tabular/CliffWalking-v0 (Gymnasium's JAX envs, JAX's random numbers and jit's arithmetic in C#, without JAX). mujoco: Ant, HalfCheetah, Hopper, Humanoid, HumanoidStandup, InvertedPendulum, InvertedDoublePendulum, Pusher, Reacher, Swimmer, Walker2d, each -v4 and -v5 (on Gym.NET's own engine, bit for bit with MuJoCo 4.0.0). Beside them, the 19 ids Gymnasium registers only to refuse (the MuJoCo v2 and v3 ids, GymV21Environment-v0, GymV26Environment-v0) throw its `ImportError`, as there |
+| Environments | classic_control: CartPole-v0/v1, MountainCar-v0, MountainCarContinuous-v0, Pendulum-v1, Acrobot-v1. phys2d: phys2d/CartPole-v0/v1, phys2d/Pendulum-v0 (Gymnasium's JAX classic control, XLA's float32 programs in C#, each with its JAX vector env). box2d: LunarLander-v3, LunarLanderContinuous-v3, BipedalWalker-v3, BipedalWalkerHardcore-v3, CarRacing-v3 (on Box2D 2.3.0 in managed C#). toy_text: FrozenLake-v1, FrozenLake8x8-v1, CliffWalking-v1, CliffWalkingSlippery-v1, Taxi-v4, Blackjack-v1. tabular: tabular/Blackjack-v0, tabular/CliffWalking-v0 (Gymnasium's JAX envs, JAX's random numbers and jit's arithmetic in C#, without JAX). mujoco: Ant, HalfCheetah, Hopper, Humanoid, HumanoidStandup, InvertedPendulum, InvertedDoublePendulum, Pusher, Reacher, Swimmer, Walker2d, each -v4 and -v5 (on Gym.NET's own engine, bit for bit with MuJoCo 4.0.0). Beside them, the 19 ids Gymnasium registers only to refuse (the MuJoCo v2 and v3 ids, GymV21Environment-v0, GymV26Environment-v0) throw its `ImportError`, as there |
 | Rendering | `rgb_array` and `ansi` frames equal to Gymnasium's (MuJoCo's within one level, below); `human` mode in an Avalonia or Windows Forms window |
 
 MuJoCo's environments step bit for bit with MuJoCo 4.0.0. Gym.NET draws their frames itself: against Gymnasium's GPU

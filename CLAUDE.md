@@ -91,6 +91,12 @@ refs/Gym.NET/
 │   │   │                          #   JAX's semantics written out: jit's x32 conversion, weak-type promotion, XLA's select) with their EnvState
 │   │   │                          #   records, BlackJackParams; CliffWalkingJaxEnv/BlackJackJaxEnv (tabular/*-v0, FunctionalJaxEnv's key handling
 │   │   │                          #   inlined); internal JaxRandom (threefry2x32, PRNGKey, split, randint, choice as JAX 0.12.1), JaxArray, JaxJit
+│   │   ├── Envs/Phys2d/           # Gymnasium's JAX phys2d envs, the core inlined (DR-125…DR-127): CartPoleFunctional/PendulumFunctional
+│   │   │                          #   (FuncEnv; XLA's compiled programs written out: FMA exactly where XLA fuses, its folded constants)
+│   │   │                          #   with CartPoleParams/PendulumParams; CartPoleJaxEnv/PendulumJaxEnv (phys2d/*-v0/v1) and their vector
+│   │   │                          #   envs (FunctionalJaxVectorEnv's lines inlined: a key per env, NEXT_STEP autoreset with Gymnasium's
+│   │   │                          #   quirks, the time limit; CartPole's measured remainder rule, DR-127); internal XlaMath (XLA's float32
+│   │   │                          #   sin/cos, flush-to-zero), Phys2dShapes (JAX's broadcasting), Phys2dValues
 │   │   ├── Envs/MuJoCo/           # MujocoEnv (the base: model by bundled name, SetState, DoSimulation, the resets' noise) and Gymnasium's 22
 │   │   │                          #   classes as <Name>EnvV4/<Name>EnvV5, each [PyName]d to Gymnasium's (DR-24, DR-66): Ant, HalfCheetah,
 │   │   │                          #   Hopper, Humanoid (+ MassCenter), HumanoidStandup, InvertedDoublePendulum, InvertedPendulum, Pusher
@@ -265,7 +271,7 @@ dotnet test tests/Gym.Tests/Gym.Tests.csproj --filter "FullyQualifiedName~LunarL
 
 `tests/Gym.Tests.Parity` embeds CPython (pythonnet) and compares Gym.NET with `refs/Gymnasium` byte for byte and pixel for
 pixel, on the reference stack pinned in `tools/parity/manifest.json` (Python 3.12, NumPy 2.4.2, pygame-ce 2.5.8, Box2D
-2.3.10, OpenCV 4.13.0, MuJoCo 4.0.0, JAX 0.12.1 with Flax 0.12.12 for the tabular JAX envs, DR-122). Cells Gym.NET does not pass yet are `[OpenBugs("B-xx")]` (NumSharp's convention): gated runs exclude them. Full
+2.3.10, OpenCV 4.13.0, MuJoCo 4.0.0, JAX 0.12.1 with Flax 0.12.12 for the tabular and phys2d JAX envs, DR-122; the phys2d cells need an x86-64 CPU with FMA, DR-126). Cells Gym.NET does not pass yet are `[OpenBugs("B-xx")]` (NumSharp's convention): gated runs exclude them. Full
 guide: `tests/Gym.Tests.Parity/CLAUDE.md`; design: `docs/plans/GYM_PARITY_INTEROP_TESTING.md`. An interpreter without the
 `mujoco` or `jax` package fails the stack check: create the venv with `tools/parity/setup_venv.ps1`, which installs them
 (an existing venv: `pip install -r tools/parity/requirements.txt`).

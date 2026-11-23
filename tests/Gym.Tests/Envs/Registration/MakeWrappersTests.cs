@@ -293,7 +293,7 @@ namespace Gym.Tests.Envs.Registration {
             }
 
             Assert.AreEqual(32, wrappers, "Gym's 32 wrappers with options records.");
-            Assert.AreEqual(36, envs, "Gym.Environments' 36 env classes with options records, CartPoleVectorEnv and the two tabular JAX envs included.");
+            Assert.AreEqual(40, envs, "Gym.Environments' 40 env classes with options records, CartPoleVectorEnv, the two tabular JAX envs and the four phys2d ones (two vector) included.");
         }
 
         /// <summary>

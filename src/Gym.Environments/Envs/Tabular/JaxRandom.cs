@@ -128,6 +128,28 @@ namespace Gym.Environments.Envs.Tabular {
         }
 
         /// <summary>
+        ///     The unit floats <c>jax.random.uniform(key, (count,), float32, minval, maxval)</c> scales: each element's random
+        ///     word shifted right by 9 under the exponent of 1.0 (<c>bits &gt;&gt; 9 | 0x3F800000</c>), minus 1, so a float in
+        ///     [0, 1) carrying 23 random bits. The subtraction is exact, and nothing here is subnormal.
+        /// </summary>
+        /// <param name="key">The key.</param>
+        /// <param name="count">How many floats (the shape's size).</param>
+        /// <returns>The floats.</returns>
+        /// <remarks>
+        ///     The caller computes <c>max(minval, floats * (maxval - minval) + minval)</c> itself, because whether that
+        ///     multiply-add is fused belongs to the compiled program that called <c>uniform</c> (it is, in every phys2d program
+        ///     measured, DR-126).
+        ///     Reference: <see href="https://github.com/jax-ml/jax/blob/jax-v0.12.1/jax/_src/random/core.py#L737">jax/_src/random/core.py (_uniform)</see>.
+        /// </remarks>
+        internal static float[] UniformUnit((uint K1, uint K2) key, int count) {
+            uint[] words = RandomBits32(key, count);
+            var floats = new float[count];
+            for (int i = 0; i < count; i++)
+                floats[i] = BitConverter.UInt32BitsToSingle((words[i] >> 9) | 0x3F800000u) - 1f;
+            return floats;
+        }
+
+        /// <summary>
         ///     <c>jax.random.randint(key, (count,), minval, maxval)</c> for int32: the key split in two, a word from each, and the
         ///     pair reduced modulo the span through JAX's <c>2^32 % span</c> multiplier (biased when the span is not a power of
         ///     two, as JAX's is).

@@ -108,6 +108,18 @@ namespace Gym.Tests.Parity.Tests.Registration {
         [DataRow("tabular/CliffWalking-v0")]
         public void Make_Tabular_StackAndSpecs_MatchGymnasium(string id) => AssertStackAndSpecsSame(id);
 
+        /// <summary>
+        ///     The phys2d JAX ids (DR-125): <c>str(make(id))</c>, <c>TimeLimit(OrderEnforcing(...))</c> without the passive
+        ///     checker, and the printed specs of the stack and of the unwrapped env (a namespaced id, Gymnasium's limits and
+        ///     thresholds, <c>disable_env_checker=True</c>).
+        /// </summary>
+        /// <param name="id">The id.</param>
+        [TestMethod]
+        [DataRow("phys2d/CartPole-v0")]
+        [DataRow("phys2d/CartPole-v1")]
+        [DataRow("phys2d/Pendulum-v0")]
+        public void Make_Phys2d_StackAndSpecs_MatchGymnasium(string id) => AssertStackAndSpecsSame(id);
+
         /// <summary>Compares <c>str(make(id))</c> and the printed specs of the stack and of the unwrapped env.</summary>
         /// <param name="id">The id.</param>
         /// <exception cref="ParityException">Thrown at the first difference.</exception>

@@ -32,8 +32,9 @@ namespace Gym.Tests.Envs.Registration {
             GymEnvironments.Register();
             Assembly environments = typeof(CartPoleEnv).Assembly;
             // Ids other tests register live in namespaces ("test/..."); the built-in ones have none but Gymnasium's own
-            // "tabular/" (its JAX envs, DR-121).
-            return EnvRegistry.Registry.Where(pair => (!pair.Key.Contains('/') || pair.Key.StartsWith("tabular/", StringComparison.Ordinal))
+            // "tabular/" and "phys2d/" (its JAX envs, DR-121, DR-125).
+            return EnvRegistry.Registry.Where(pair => (!pair.Key.Contains('/') || pair.Key.StartsWith("tabular/", StringComparison.Ordinal)
+                                                       || pair.Key.StartsWith("phys2d/", StringComparison.Ordinal))
                                                       && pair.Value.EntryPoint is Type type && type.Assembly == environments)
                 .Select(pair => pair.Key).ToHashSet(StringComparer.Ordinal);
         }
@@ -45,7 +46,7 @@ namespace Gym.Tests.Envs.Registration {
             HashSet<string> values = Constants().Values.ToHashSet(StringComparer.Ordinal);
             CollectionAssert.AreEquivalent(ids.OrderBy(id => id, StringComparer.Ordinal).ToList(), values.OrderBy(id => id, StringComparer.Ordinal).ToList(),
                 $"missing constants: {string.Join(", ", ids.Except(values))}; constants of no built-in id: {string.Join(", ", values.Except(ids))}");
-            Assert.AreEqual(41, values.Count, "the 41 ids, Pusher-v4 included (it refuses at construction, as Gymnasium's does) and the two tabular JAX envs");
+            Assert.AreEqual(44, values.Count, "the 44 ids, Pusher-v4 included (it refuses at construction, as Gymnasium's does), the two tabular JAX envs and the three phys2d ones");
         }
 
         /// <summary>

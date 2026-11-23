@@ -140,6 +140,8 @@ Console.WriteLine($"{observation} {step.Reward}");
 | MountainCarContinuous-v0 | `MountainCarEnv(continuous: true)` | `NDArray` float32 `(2,)` | `NDArray` float32 `(1,)`, `Box(-1, 1)` |
 | Pendulum-v1 | `PendulumEnv` | `NDArray` float32 `(3,)` | `NDArray` float32 `(1,)`, `Box(-2, 2)` |
 | Acrobot-v1 | `AcrobotEnv` | `NDArray` float32 `(6,)` | `NDArray` 0-d int64, `Discrete(3)` |
+| phys2d/CartPole-v0, phys2d/CartPole-v1 | `CartPoleJaxEnv` (over `CartPoleFunctional`); `MakeVec` builds `CartPoleJaxVectorEnv` | `NDArray` float32 `(4,)` | `NDArray` 0-d int64, `Discrete(2)` |
+| phys2d/Pendulum-v0 | `PendulumJaxEnv` (over `PendulumFunctional`); `MakeVec` builds `PendulumJaxVectorEnv` | `NDArray` float32 `(3,)` | `NDArray` float32 `(1,)`, `Box(-2, 2)` |
 | FrozenLake-v1, FrozenLake8x8-v1 | `FrozenLakeEnv` | `NDArray` 0-d int64 (the cell) | `NDArray` 0-d int64, `Discrete(4)` |
 | CliffWalking-v1, CliffWalkingSlippery-v1 | `CliffWalkingEnv` | `NDArray` 0-d int64 | `NDArray` 0-d int64, `Discrete(4)` |
 | Taxi-v4 | `TaxiEnv` | `NDArray` 0-d int64 (the encoded state) | `NDArray` 0-d int64, `Discrete(6)` |

@@ -45,6 +45,7 @@ namespace Gym.Tests.Parity.Tests.Envs {
         /// <summary>Every id Gym.NET registers, in Gymnasium's registration order.</summary>
         private static readonly string[] Ids = {
             "CartPole-v0", "CartPole-v1", "MountainCar-v0", "MountainCarContinuous-v0", "Pendulum-v1", "Acrobot-v1",
+            "phys2d/CartPole-v0", "phys2d/CartPole-v1", "phys2d/Pendulum-v0",
             "LunarLander-v3", "LunarLanderContinuous-v3", "BipedalWalker-v3", "BipedalWalkerHardcore-v3", "CarRacing-v3",
             "FrozenLake-v1", "FrozenLake8x8-v1", "CliffWalking-v1", "CliffWalkingSlippery-v1", "Taxi-v4", "Blackjack-v1",
             "tabular/Blackjack-v0", "tabular/CliffWalking-v0",
@@ -343,6 +344,12 @@ namespace Gym.Tests.Parity.Tests.Envs {
             // The tabular JAX envs compute in integers and exact float32 sums, as the toy_text ones do: no C runtime math.
             if (IsToyText(id) || id.StartsWith("tabular/", StringComparison.Ordinal))
                 return;
+            // The phys2d JAX envs step with XLA's fused float32 programs (FMA, DR-126) and draw with pygame's rotate_rad.
+            if (id.StartsWith("phys2d/", StringComparison.Ordinal)) {
+                SkipOffXlaFmaCpu("XLA's fused float32 programs");
+                SkipOffReferencePlatform("pygame's rotate_rad cos/sin in the frames");
+                return;
+            }
             SkipOffReferencePlatform(IsBox2D(id) ? "Box2D's sinf/cosf"
                                      : Array.IndexOf(MujocoIds, id) >= 0 ? "MuJoCo 4.0.0's win-x64 arithmetic"
                                      : "the classic envs' cos/sin");

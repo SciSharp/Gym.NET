@@ -7,6 +7,7 @@ using System.Threading;
 using Gym.Environments.Envs.Box2D;
 using Gym.Environments.Envs.Classic;
 using Gym.Environments.Envs.MuJoCo;
+using Gym.Environments.Envs.Phys2d;
 using Gym.Environments.Envs.Tabular;
 using Gym.Environments.Envs.ToyText;
 using Gym.Envs;
@@ -32,7 +33,8 @@ namespace Gym.Environments {
     ///     </para>
     ///     <para>
     ///     Ids register in Gymnasium's order as their phases port them: classic_control's (CartPole-v0/v1, MountainCar-v0,
-    ///     MountainCarContinuous-v0, Pendulum-v1, Acrobot-v1), box2d's (LunarLander-v3, LunarLanderContinuous-v3,
+    ///     MountainCarContinuous-v0, Pendulum-v1, Acrobot-v1), phys2d's JAX envs (phys2d/CartPole-v0/v1 and phys2d/Pendulum-v0,
+    ///     without the passive checker, each with its JAX vector env as its vectorized entry point), box2d's (LunarLander-v3, LunarLanderContinuous-v3,
     ///     BipedalWalker-v3, BipedalWalkerHardcore-v3, CarRacing-v3), toy_text's (Blackjack-v1,
     ///     FrozenLake-v1, FrozenLake8x8-v1, CliffWalking-v1, CliffWalkingSlippery-v1, Taxi-v4), tabular's JAX envs
     ///     (tabular/Blackjack-v0, tabular/CliffWalking-v0, without the passive checker as Gymnasium registers them) and mujoco's 22 (Reacher,
@@ -89,6 +91,18 @@ namespace Gym.Environments {
                 kwargs: new MountainCarEnvOptions { Continuous = true });
             EnvRegistry.Register("Pendulum-v1", typeof(PendulumEnv), maxEpisodeSteps: 200);
             EnvRegistry.Register("Acrobot-v1", typeof(AcrobotEnv), rewardThreshold: -100.0, maxEpisodeSteps: 500);
+
+            // Phys2d (jax classic control)
+            // ----------------------------------------
+            // Gymnasium's JAX CartPole and Pendulum, XLA's float32 programs written out (DR-125, DR-126): no passive checker,
+            // and each vectorizes natively, so MakeVec builds its vector env (with the spec's step limit) unless asked otherwise.
+
+            EnvRegistry.Register("phys2d/CartPole-v0", typeof(CartPoleJaxEnv), vectorEntryPoint: typeof(CartPoleJaxVectorEnv), maxEpisodeSteps: 200,
+                rewardThreshold: 195.0, disableEnvChecker: true);
+            EnvRegistry.Register("phys2d/CartPole-v1", typeof(CartPoleJaxEnv), vectorEntryPoint: typeof(CartPoleJaxVectorEnv), maxEpisodeSteps: 500,
+                rewardThreshold: 475.0, disableEnvChecker: true);
+            EnvRegistry.Register("phys2d/Pendulum-v0", typeof(PendulumJaxEnv), vectorEntryPoint: typeof(PendulumJaxVectorEnv), maxEpisodeSteps: 200,
+                disableEnvChecker: true);
 
             // Box2d
             // ----------------------------------------

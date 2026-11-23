@@ -23,7 +23,9 @@ repository's [CLAUDE.md](../../CLAUDE.md); the parity suite's own guide is
   v0.80.0's source, used only by the opt-in `-p:NumSharpSource=Submodule` build; the default build uses the NumSharp
   0.81.0 package.
 - For the parity suite only: Python 3.12 with NumPy 2.4.2, pygame-ce 2.5.8, Box2D 2.3.10, OpenCV 4.13.0, MuJoCo
-  4.0.0, and JAX 0.12.1 with Flax 0.12.12 for the tabular JAX envs: the stack pinned in `tools/parity/manifest.json`.
+  4.0.0, and JAX 0.12.1 with Flax 0.12.12 for the tabular and phys2d JAX envs: the stack pinned in
+  `tools/parity/manifest.json`. The phys2d cells also need an x86-64 CPU with FMA (and, for their vector envs, AVX2
+  without AVX-512), where XLA compiles the programs Gym.NET reproduces; elsewhere they report Inconclusive.
   `pwsh tools/parity/setup_venv.ps1` (or `bash tools/parity/setup_venv.sh`) creates it in `tools/parity/.venv`, where
   the suite finds it. A venv made before the MuJoCo envs (2026-11-12) lacks `mujoco`, and one made before the tabular
   envs (2026-11-23) lacks `jax` and `flax`; the stack check then fails every cell: run the script again.

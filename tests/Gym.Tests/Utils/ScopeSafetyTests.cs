@@ -62,6 +62,7 @@ namespace Gym.Tests.Utils {
         /// <summary>Every id Gym.NET.Environments registers, but Pusher-v4, which refuses at construction as Gymnasium's does on MuJoCo 3.</summary>
         private static readonly string[] BuiltInIds = {
             "CartPole-v0", "CartPole-v1", "MountainCar-v0", "MountainCarContinuous-v0", "Pendulum-v1", "Acrobot-v1",
+            "phys2d/CartPole-v0", "phys2d/CartPole-v1", "phys2d/Pendulum-v0",
             "Blackjack-v1", "FrozenLake-v1", "FrozenLake8x8-v1", "CliffWalking-v1", "CliffWalkingSlippery-v1", "Taxi-v4",
             "tabular/Blackjack-v0", "tabular/CliffWalking-v0",
             "LunarLander-v3", "LunarLanderContinuous-v3", "BipedalWalker-v3", "BipedalWalkerHardcore-v3", "CarRacing-v3",
@@ -102,7 +103,8 @@ namespace Gym.Tests.Utils {
             string family = id.Split('-')[0];
             string[] modes = family switch {
                 "CartPole" or "MountainCar" or "MountainCarContinuous" or "Pendulum" or "Acrobot" or "Blackjack" or "LunarLander" or "LunarLanderContinuous"
-                    or "BipedalWalker" or "BipedalWalkerHardcore" or "tabular/Blackjack" or "tabular/CliffWalking" => new[] { "rgb_array" },
+                    or "BipedalWalker" or "BipedalWalkerHardcore" or "tabular/Blackjack" or "tabular/CliffWalking" or "phys2d/CartPole"
+                    or "phys2d/Pendulum" => new[] { "rgb_array" },
                 "FrozenLake" or "FrozenLake8x8" or "CliffWalking" or "CliffWalkingSlippery" or "Taxi" => new[] { "ansi", "rgb_array" },
                 "CarRacing" => new[] { "rgb_array", "state_pixels" },
                 _ => new[] { "rgb_array", "depth_array", "rgbd_tuple" },
@@ -164,6 +166,9 @@ namespace Gym.Tests.Utils {
             ["async"] = () => MakeVec("CartPole-v1", 3, VectorizeMode.Async),
             ["async, same step"] = () => MakeVec("CartPole-v1", 3, VectorizeMode.Async, AutoresetMode.SameStep),
             ["vector entry point"] = () => MakeVec("CartPole-v1", 3, VectorizeMode.VectorEntryPoint),
+            // The JAX vector envs keep their states in .NET arrays, their keys in NDArrays they detach (DR-96, DR-125).
+            ["vector entry point phys2d/CartPole-v1"] = () => MakeVec("phys2d/CartPole-v1", 3, VectorizeMode.VectorEntryPoint),
+            ["vector entry point phys2d/Pendulum-v0"] = () => MakeVec("phys2d/Pendulum-v0", 2, VectorizeMode.VectorEntryPoint),
             ["sync HalfCheetah-v5"] = () => MakeVec("HalfCheetah-v5", 2, VectorizeMode.Sync),
             ["async LunarLander-v3"] = () => MakeVec("LunarLander-v3", 2, VectorizeMode.Async),
             ["RecordEpisodeStatisticsVector"] = () => new RecordEpisodeStatisticsVector<NDArray, NDArray>(CartPoles()),

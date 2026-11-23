@@ -382,6 +382,44 @@ limitations under the License.
 The code is verified bit for bit against live JAX 0.12.1, through Gymnasium, by the parity suite
 (`tests/Gym.Tests.Parity/Tests/Envs/TabularBlackjackLiveParityTests.cs`, `TabularCliffWalkingLiveParityTests.cs`), and
 the hash against Random123's published known answers by the unit suite (`tests/Gym.Tests/Envs/Tabular/TabularJaxEnvTests.cs`).
+The phys2d envs (below) also draw their initial states with `JaxRandom.UniformUnit`, which follows `jax.random.uniform`'s
+bits (`jax/_src/random/core.py`).
+
+---
+
+## XLA at 97b8433b (Apache-2.0): float32 `sin` and `cos`
+
+`src/Gym.Environments/Envs/Phys2d/XlaMath.cs` computes what [XLA](https://github.com/openxla/xla), as jaxlib 0.12.1 builds
+it (commit `97b8433b3ed82b78b742f751d2c7f510e5d78d25`), computes for Gymnasium's JAX phys2d envs, `phys2d/CartPole-v0`,
+`phys2d/CartPole-v1` and `phys2d/Pendulum-v0` (decisions DR-125 to DR-127). Its `Sin` and `Cos` are a C# translation of
+the functions `SinCosF32`, `PayneHanekLaneF64` and `ApplyQuadrant` (`xla/codegen/intrinsic/cpp/custom_cpp_intrinsics.cc`
+and `vector_ops.h`), their range-reduction constants, polynomial coefficients and 2/pi table included; its fused
+multiply-adds, flushed subnormals and folded constants follow the programs XLA compiles from Gymnasium's functions, read
+from XLA's optimized output and measured against JAX. `XlaMath`'s documentation links both source files at the commit,
+and each translated member names the XLA function or constant it follows. XLA is licensed under the Apache License 2.0,
+the license of Gym.NET itself (see
+[LICENSE](LICENSE)); its source files carry this notice (2026 for `custom_cpp_intrinsics.cc` and its header):
+
+```
+Copyright 2026 The OpenXLA Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```
+
+The code is verified bit for bit against live JAX 0.12.1, through Gymnasium, by the parity suite
+(`tests/Gym.Tests.Parity/Tests/Envs/Phys2dCartPoleLiveParityTests.cs`, `Phys2dPendulumLiveParityTests.cs`), on x86-64
+CPUs with FMA (and, for the vector envs, AVX2 without AVX-512), where XLA compiles the programs measured; the unit suite
+pins `sin` and `cos` at JAX's outputs (`tests/Gym.Tests/Envs/Phys2d/Phys2dJaxEnvTests.cs`).
 
 ---
 

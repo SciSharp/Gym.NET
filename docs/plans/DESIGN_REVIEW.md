@@ -933,3 +933,29 @@ Effects of approved designs that only showed up in code. None changes a design; 
   - Two hazards stay as Gymnasium has them: Blackjack's dealer loop never ends for an injected hand whose cards fall
     past slot 20 (JAX's `while_loop` would not end either), and an action of `-1` hits, pays +1.0 and never ends the
     game.
+- **DR-124…DR-127, the refusing ids and the phys2d JAX envs** (2026-11-23). The phys2d envs pass every live cell
+  against Gymnasium on JAX 0.12.1 (the vector envs at 12 CartPole and 6 Pendulum batch sizes, the traced-params programs,
+  float16 torques), as do the 19 refusing ids' cells; where the code had to choose, it chose as follows:
+  - The vector envs' `FuncEnv` is the jitted functional env, not vmapped: its functions take one env's state, as the
+    single env's do, where Gymnasium's vector env holds `func_env` after `transform(jax.vmap)` and its functions take
+    batches. The vector envs batch inside `Reset` and `Step` with the measured vector program (DR-127), which a generic
+    vmap over the single functions would not reproduce.
+  - CartPole refuses a complex action with Gym.NET's own `TypeError` (after the key was split, as every failing step
+    does), where Gymnasium computes `sign(action - 0.5)` in complex64 and drops the imaginary part when it stacks the
+    state. Pinned in `GymNet_ComplexAction_IsRefusedWhereGymnasiumComputes`.
+  - The functions read float32 and float64 states of Gymnasium's shapes (CartPole's `(4,)`, Pendulum's `(2, ...)`), a
+    float64 state rounded as jit rounds it; another dtype or shape raises Gym.NET's `TypeError`, where Gymnasium's jit
+    would compute an integer state in float32. `render_image` is not jitted in Gymnasium, so a float64 state assigned to
+    `State` is drawn in float64 there and here.
+  - The vector envs take CartPole's actions as a `(num_envs,)` array and Pendulum's as `(num_envs, k)` rows (the first
+    column is the torque; a `(num_envs,)` array raises JAX's 0-d `IndexError`). Another batch raises `ValueError`, whose
+    text is Gym.NET's: vmap's lists every argument's type and shape. Their `render()` raises the `TypeError` Gymnasium's
+    unvmapped `render_image` raises on the batch, drawing nothing, as Gymnasium draws nothing before it.
+  - Gymnasium's metadata is kept as it is: CartPole's single env has no `autoreset_mode` and its vector env has one,
+    Pendulum the other way round, so `MakeVec("phys2d/Pendulum-v0", n)` warns as `make_vec` does.
+  - The four classes carry `[GymOptions]`; the vector envs' constructors take `(numEnvs, renderMode, maxEpisodeSteps,
+    options)` as Gymnasium's take `(num_envs, render_mode, max_episode_steps, **kwargs)`, with a `RenderMode` twin
+    (DR-84). A keyword other than `options` fails as with the tabular envs (the class named is Gym.NET's).
+  - Gymnasium's single CartPole env has no time limit of its own and its functions never truncate; `make` adds the
+    registered `TimeLimit` (200 for v0, 500 for v1) and Pendulum's 200, without the passive checker, as Gymnasium registers
+    them.
