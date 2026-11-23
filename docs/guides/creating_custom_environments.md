@@ -134,6 +134,11 @@ EnvChecker.CheckEnv(env.Unwrapped);   // Gymnasium's check_env: spaces, seeding,
 - `Gymnasium.Make` wraps the env as Gymnasium's `make` does: `PassiveEnvChecker` (it checks the first reset, step and
   render, and warns with Gymnasium's texts), `OrderEnforcing` (a step before the first reset raises `ResetNeeded`) and
   `TimeLimit`.
+- Wrappers of your choice go in `Make`'s list, outside those, each closed over your env's types (DR-117):
+  `Gymnasium.Make("Corridor-v0", wrappers: [new RecordEpisodeStatisticsOptions()])`. A wrapper class of your own marked
+  `[GymOptions]` gets a record that does the same (`partial class ScaleReward<TObs, TAct>` gets `ScaleRewardOptions`, a
+  `WrapperOptions`); without the attribute, `WrapperOptions.Of(typeof(ScaleReward<,>), new { scale = 10.0 })` names it.
+  A wrapper that implements `IRecordConstructorArgs` is recorded in the env's spec, so `Make(env.Spec!)` builds it again.
 - `EnvChecker.CheckEnv` runs Gymnasium's `check_env` and raises or warns with Gymnasium's messages: the spaces, the
   types and membership of what `Reset` and `Step` return, that the same seed gives the same observations and a new
   object each time, the render modes, and closing twice. Run it on the unwrapped env, as Gymnasium recommends.

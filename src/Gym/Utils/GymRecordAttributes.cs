@@ -10,9 +10,18 @@ namespace Gym.Utils {
     ///     checked by the compiler where a dictionary of kwargs is not.
     /// </summary>
     /// <remarks>
+    ///     <para>
     ///     The record follows the constructor on every build, so it cannot drift from it. Only the properties that are set
     ///     become kwargs: the registered spec's values and the constructor's defaults stand for the others. A class that is
     ///     not <c>partial</c> fails to compile (CS0260), as the generator adds the constructor to it.
+    ///     </para>
+    ///     <para>
+    ///     Every record derives from <see cref="Envs.EnvOptions"/> (DR-117). On a wrapper (a class implementing
+    ///     <see cref="Envs.IWrapper"/> whose constructor takes <c>env</c>) it derives from <see cref="Envs.WrapperOptions"/>
+    ///     and names the class, so the record also wraps any env in it, closed over that env's types:
+    ///     <c>Gymnasium.Make(id, wrappers: [new MyWrapperOptions { ... }])</c> or <c>env.Wrap(...)</c>. Declare the class at
+    ///     namespace level: the generator writes the record beside it.
+    ///     </para>
     /// </remarks>
     [AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
     public sealed class GymOptionsAttribute : Attribute { }

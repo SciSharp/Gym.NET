@@ -72,8 +72,12 @@ Gymnasium's modules map to namespaces by area, with Gymnasium's class names kept
   (`[PyName]`, or the snake_case of the property).
 
 `IEnv` is the same contract untyped: observations are `object`s, and `Step(object)` converts the action through the env's
-`ConvertAction`. Wrappers derive from `Wrapper<TWObs, TWAct, TObs, TAct>` (or `Wrapper<TObs, TAct>`) and the
-`ObservationWrapper`, `ActionWrapper` and `RewardWrapper` bases.
+`ConvertAction`. It is an interface, and `Env<TObs, TAct>` (the only class implementing it) implements its members
+explicitly: through an `Env<NDArray, NDArray>` you see the typed members, through `IEnv` the untyped ones, never both
+(DR-120 keeps it as the untyped `Make`'s return type). Wrappers derive from `Wrapper<TWObs, TWAct, TObs, TAct>` (or
+`Wrapper<TObs, TAct>`) and the `ObservationWrapper`, `ActionWrapper` and `RewardWrapper` bases. A generic wrapper needs
+the env's types; for an `IEnv` they are known only at run time, so `env.Wrap(options)` and `Make`'s `wrappers` list close
+the wrapper class over the env's own types by reflection, as `make` closes its own `TimeLimit` (DR-117…DR-119).
 
 ## Typed and untyped
 
@@ -88,10 +92,14 @@ Gym.NET keeps Gymnasium's dynamic behavior and adds static types where they hold
   `Gym.Spaces.Spaces` is the module itself, factories and flattening functions (DR-79, DR-86).
 - **`Make` and `MakeVec`** come typed (`Make<TObs, TAct>`, which raises `TypeError` for other types) and untyped
   (`IEnv`, `IVectorEnv`) (DR-10, DR-21). A vector env is typed by its batched types: `VectorEnv<NDArray, NDArray>` for
-  CartPole.
+  CartPole. Every `Make` overload takes a `wrappers` list of `WrapperOptions` as its last parameter, applied outside
+  make's own layers, each closed over the types of the env beneath it; the typed form's types are then the outermost
+  wrapper's (DR-117…DR-119). `MakeVec` keeps Gymnasium's functions, which can call `env.Wrap(...)`.
 - **Generated records**: `[GymTuple]`/`[GymDict]` records convert to and from the generic tuple and dict, compare and
-  print as Python does, and read observations by name (`BlackjackObservation`); `[GymOptions]` gives an env class a
-  `<Class>Options` record of its constructor arguments, checked by the compiler (DR-13, DR-34).
+  print as Python does, and read observations by name (`BlackjackObservation`); `[GymOptions]` gives an env or wrapper
+  class a `<Class>Options` record of its constructor arguments, checked by the compiler (DR-13, DR-34). Every such record
+  derives from `EnvOptions`, and a wrapper's from `WrapperOptions`, which names its class (`WrapperType`) so the record
+  can wrap any env; `WrapperOptions.Of(typeof(X<,>), kwargs)` does the same for a class without a record (DR-117).
 - Where the type depends on an argument at run time, the API stays `object` (`TimeAwareObservation`), as recorded in the
   design review.
 

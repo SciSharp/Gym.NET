@@ -11,7 +11,7 @@ using NumSharp;
 
 namespace Gym {
     /// <summary>
-    ///     Gymnasium's top-level module, <c>import gymnasium as gym</c>: <see cref="Make(string, object, long?, bool?)"/>,
+    ///     Gymnasium's top-level module, <c>import gymnasium as gym</c>: <see cref="Make(string, object, long?, bool?, IEnumerable{WrapperOptions})"/>,
     ///     <see cref="Spec"/>, <see cref="Register"/>, <see cref="Registry"/>, <see cref="PprintRegistry"/> and
     ///     <see cref="RegisterEnvs"/>, re-exported from <see cref="EnvRegistry"/> as Python re-exports them from
     ///     <c>gymnasium.envs.registration</c>, plus the app-wide human-mode viewer (DR-20).
@@ -40,7 +40,7 @@ namespace Gym {
         /// <remarks>Read when an env first renders in human mode, so setting it after an env was built still applies to that env.</remarks>
         public static EnvViewerFactory? HumanViewerFactory { get; set; }
 
-        /// <summary>The global registry (<c>gymnasium.registry</c>): every id <see cref="Make(string, object, long?, bool?)"/> knows.</summary>
+        /// <summary>The global registry (<c>gymnasium.registry</c>): every id <see cref="Make(string, object, long?, bool?, IEnumerable{WrapperOptions})"/> knows.</summary>
         public static EnvSpecRegistry Registry => EnvRegistry.Registry;
 
         /// <summary>
@@ -59,13 +59,25 @@ namespace Gym {
             viewerFactory ?? HumanViewerFactory
             ?? throw new DependencyNotInstalled("No human-mode viewer is set, set `Gymnasium.HumanViewerFactory` (for example to `AvaloniaEnvViewer.Factory` of the Gym.NET.Rendering.Avalonia package) or pass `viewer_factory` to the environment");
 
-        /// <summary>Builds a registered env with <c>make</c>'s wrappers (<c>gymnasium.make</c>); see <see cref="EnvRegistry.Make(string, object, long?, bool?)"/>.</summary>
+        /// <summary>
+        ///     Builds a registered env with <c>make</c>'s wrappers (<c>gymnasium.make</c>, see
+        ///     <see cref="EnvRegistry.Make(string, object, long?, bool?)"/>), then puts <paramref name="wrappers"/> around it, each
+        ///     closed over the types of the env beneath it (DR-117…DR-119): <c>Make("Blackjack-v1", wrappers: [new
+        ///     RecordEpisodeStatisticsOptions()])</c> is Python's <c>RecordEpisodeStatistics(gym.make("Blackjack-v1"))</c>, a
+        ///     <c>RecordEpisodeStatistics&lt;object?[], NDArray&gt;</c> with no type to guess.
+        /// </summary>
         /// <param name="id">The id: <c>"CartPole-v1"</c>, an unversioned <c>"CartPole"</c>, or <c>"Assembly:Id"</c>.</param>
         /// <param name="kwargs">The env's constructor arguments by Python name: a dictionary, an options record, or an anonymous object.</param>
         /// <param name="maxEpisodeSteps">The step limit instead of the spec's; <c>-1</c> adds no <c>TimeLimit</c>.</param>
         /// <param name="disableEnvChecker">Whether to leave out <c>PassiveEnvChecker</c>; <see langword="null"/> follows the spec.</param>
-        /// <returns>The env; the caller owns it.</returns>
-        /// <exception cref="TypeError">Thrown when the env cannot be built from the kwargs.</exception>
+        /// <param name="wrappers">
+        ///     The wrappers to put around make's result, the first innermost, outside every layer make adds: wrappers' generated
+        ///     options records (<c>new RecordEpisodeStatisticsOptions { BufferLength = 50 }</c>) or
+        ///     <see cref="WrapperOptions.Of"/>; <see langword="null"/> or empty puts none.
+        /// </param>
+        /// <returns>The env, the outermost of <paramref name="wrappers"/> when any; the caller owns it.</returns>
+        /// <exception cref="ArgumentException">Thrown when <paramref name="wrappers"/> holds a <see langword="null"/> element, before anything is built.</exception>
+        /// <exception cref="TypeError">Thrown when the env cannot be built from the kwargs, or a wrapper cannot wrap it (its arguments do not bind, or its class refuses the env's types).</exception>
         /// <exception cref="Error">Thrown when the id is not registered or has no entry point.</exception>
         /// <exception cref="NamespaceNotFound">Thrown when the id's namespace is unknown.</exception>
         /// <exception cref="NameNotFound">Thrown when the name is unknown.</exception>
@@ -75,33 +87,57 @@ namespace Gym {
         /// <exception cref="AttributeError">Thrown when a string entry point's namespace has no such class.</exception>
         /// <exception cref="InvalidMetadata">Thrown when the env class's <c>ClassMetadata</c> is not a dict.</exception>
         /// <exception cref="ValueError">Thrown when a recorded wrapper cannot be re-created.</exception>
-        public static IEnv Make(string id, object? kwargs = null, long? maxEpisodeSteps = null, bool? disableEnvChecker = null) =>
-            EnvRegistry.Make(id, kwargs, maxEpisodeSteps, disableEnvChecker);
+        /// <exception cref="Exception">Whatever a wrapper in <paramref name="wrappers"/> raises for the env (<c>RecordVideo</c>'s <see cref="ValueError"/> for an env that renders no images), after make disposes what it built.</exception>
+        /// <remarks>
+        ///     The stack's <see cref="IEnv.Spec"/> records every wrapper that records its arguments, so <c>Make(env.Spec)</c>
+        ///     builds the same stack again. The typed path stays the way to hold the wrapper itself:
+        ///     <c>new RecordEpisodeStatistics&lt;NDArray, NDArray&gt;(Make&lt;NDArray, NDArray&gt;("CartPole-v1"))</c>.
+        /// </remarks>
+        public static IEnv Make(string id, object? kwargs = null, long? maxEpisodeSteps = null, bool? disableEnvChecker = null, IEnumerable<WrapperOptions>? wrappers = null) =>
+            EnvRegistry.MakeWithViewer(id, kwargs, maxEpisodeSteps, disableEnvChecker, null, null, wrappers);
 
-        /// <summary>Builds the env a spec describes (<c>gymnasium.make(env_spec)</c>); see <see cref="EnvRegistry.Make(EnvSpec, object, long?, bool?)"/>.</summary>
+        /// <summary>
+        ///     Builds the env a spec describes (<c>gymnasium.make(env_spec)</c>, see
+        ///     <see cref="EnvRegistry.Make(EnvSpec, object, long?, bool?)"/>), then puts <paramref name="wrappers"/> around it,
+        ///     outside the wrappers the spec records (DR-117…DR-119).
+        /// </summary>
         /// <param name="spec">The spec.</param>
         /// <param name="kwargs">The env's constructor arguments by Python name, over the spec's.</param>
         /// <param name="maxEpisodeSteps">The step limit instead of the spec's; <c>-1</c> adds no <c>TimeLimit</c>.</param>
         /// <param name="disableEnvChecker">Whether to leave out <c>PassiveEnvChecker</c>; <see langword="null"/> follows the spec.</param>
-        /// <returns>The env; the caller owns it.</returns>
-        /// <exception cref="TypeError">Thrown when the env cannot be built from the kwargs.</exception>
+        /// <param name="wrappers">The wrappers to put around the spec's stack, the first innermost; <see langword="null"/> or empty puts none.</param>
+        /// <returns>The env, the outermost of <paramref name="wrappers"/> when any; the caller owns it.</returns>
+        /// <exception cref="ArgumentException">Thrown when <paramref name="wrappers"/> holds a <see langword="null"/> element, before anything is built.</exception>
+        /// <exception cref="TypeError">Thrown when <paramref name="spec"/> is <see langword="null"/>, the env cannot be built from the kwargs, or a wrapper cannot wrap it.</exception>
         /// <exception cref="Error">Thrown when the spec has no entry point.</exception>
         /// <exception cref="ModuleNotFoundError">Thrown when a string entry point names a module that does not exist.</exception>
         /// <exception cref="AttributeError">Thrown when a string entry point's namespace has no such class.</exception>
         /// <exception cref="InvalidMetadata">Thrown when the env class's <c>ClassMetadata</c> is not a dict.</exception>
         /// <exception cref="ValueError">Thrown when a recorded wrapper cannot be re-created.</exception>
-        public static IEnv Make(EnvSpec spec, object? kwargs = null, long? maxEpisodeSteps = null, bool? disableEnvChecker = null) =>
-            EnvRegistry.Make(spec, kwargs, maxEpisodeSteps, disableEnvChecker);
+        /// <exception cref="Exception">Whatever a wrapper in <paramref name="wrappers"/> raises for the env, after make disposes what it built.</exception>
+        public static IEnv Make(EnvSpec spec, object? kwargs = null, long? maxEpisodeSteps = null, bool? disableEnvChecker = null, IEnumerable<WrapperOptions>? wrappers = null) =>
+            EnvRegistry.MakeWithViewer(SpecOrRefuse(spec), kwargs, maxEpisodeSteps, disableEnvChecker, null, null, wrappers);
 
-        /// <summary>Builds a registered env typed (DR-10); see <see cref="EnvRegistry.Make{TObs, TAct}(string, object, long?, bool?)"/>.</summary>
-        /// <typeparam name="TObs">The observation type the env must have.</typeparam>
-        /// <typeparam name="TAct">The action type the env must have.</typeparam>
+        /// <summary>
+        ///     Builds a registered env typed (DR-10, see <see cref="EnvRegistry.Make{TObs, TAct}(string, object, long?, bool?)"/>),
+        ///     with <paramref name="wrappers"/> around it (DR-117…DR-119). <typeparamref name="TObs"/> and
+        ///     <typeparamref name="TAct"/> are the types of the env returned, the outermost wrapper when there are any:
+        ///     <c>Make&lt;object?, NDArray&gt;("CartPole-v1", wrappers: [new TimeAwareObservationOptions { Flatten = false }])</c>.
+        /// </summary>
+        /// <typeparam name="TObs">The observation type the env returned must have (the outermost wrapper's, when any).</typeparam>
+        /// <typeparam name="TAct">The action type the env returned must have.</typeparam>
         /// <param name="id">The id.</param>
         /// <param name="kwargs">The env's constructor arguments by Python name, over the spec's.</param>
         /// <param name="maxEpisodeSteps">The step limit instead of the spec's; <c>-1</c> adds no <c>TimeLimit</c>.</param>
         /// <param name="disableEnvChecker">Whether to leave out <c>PassiveEnvChecker</c>; <see langword="null"/> follows the spec.</param>
-        /// <returns>The env; the caller owns it.</returns>
-        /// <exception cref="TypeError">Thrown when the env is not an <c>Env&lt;TObs, TAct&gt;</c> or cannot be built from the kwargs.</exception>
+        /// <param name="wrappers">The wrappers to put around make's result, the first innermost; <see langword="null"/> or empty puts none.</param>
+        /// <returns>The env, the outermost of <paramref name="wrappers"/> when any; the caller owns it.</returns>
+        /// <exception cref="ArgumentException">Thrown when <paramref name="wrappers"/> holds a <see langword="null"/> element, before anything is built.</exception>
+        /// <exception cref="TypeError">
+        ///     Thrown when the env returned is not an <c>Env&lt;TObs, TAct&gt;</c> (checked before building when no wrapper is
+        ///     given, after building otherwise, the stack then disposed), the env cannot be built from the kwargs, or a wrapper
+        ///     cannot wrap it.
+        /// </exception>
         /// <exception cref="Error">Thrown when the id is not registered or has no entry point.</exception>
         /// <exception cref="NamespaceNotFound">Thrown when the id's namespace is unknown.</exception>
         /// <exception cref="NameNotFound">Thrown when the name is unknown.</exception>
@@ -111,25 +147,34 @@ namespace Gym {
         /// <exception cref="AttributeError">Thrown when a string entry point's namespace has no such class.</exception>
         /// <exception cref="InvalidMetadata">Thrown when the env class's <c>ClassMetadata</c> is not a dict.</exception>
         /// <exception cref="ValueError">Thrown when a recorded wrapper cannot be re-created.</exception>
-        public static Env<TObs, TAct> Make<TObs, TAct>(string id, object? kwargs = null, long? maxEpisodeSteps = null, bool? disableEnvChecker = null) =>
-            EnvRegistry.Make<TObs, TAct>(id, kwargs, maxEpisodeSteps, disableEnvChecker);
+        /// <exception cref="Exception">Whatever a wrapper in <paramref name="wrappers"/> raises for the env, after make disposes what it built.</exception>
+        public static Env<TObs, TAct> Make<TObs, TAct>(string id, object? kwargs = null, long? maxEpisodeSteps = null, bool? disableEnvChecker = null,
+            IEnumerable<WrapperOptions>? wrappers = null) =>
+            (Env<TObs, TAct>)EnvRegistry.MakeWithViewer(id, kwargs, maxEpisodeSteps, disableEnvChecker, null, (typeof(TObs), typeof(TAct)), wrappers);
 
-        /// <summary>Builds the env a spec describes, typed (DR-10); see <see cref="EnvRegistry.Make{TObs, TAct}(EnvSpec, object, long?, bool?)"/>.</summary>
-        /// <typeparam name="TObs">The observation type the env must have.</typeparam>
-        /// <typeparam name="TAct">The action type the env must have.</typeparam>
+        /// <summary>
+        ///     Builds the env a spec describes, typed (DR-10, see <see cref="EnvRegistry.Make{TObs, TAct}(EnvSpec, object, long?, bool?)"/>),
+        ///     with <paramref name="wrappers"/> around it (DR-117…DR-119); the types are the outermost wrapper's when there are any.
+        /// </summary>
+        /// <typeparam name="TObs">The observation type the env returned must have.</typeparam>
+        /// <typeparam name="TAct">The action type the env returned must have.</typeparam>
         /// <param name="spec">The spec.</param>
         /// <param name="kwargs">The env's constructor arguments by Python name, over the spec's.</param>
         /// <param name="maxEpisodeSteps">The step limit instead of the spec's; <c>-1</c> adds no <c>TimeLimit</c>.</param>
         /// <param name="disableEnvChecker">Whether to leave out <c>PassiveEnvChecker</c>; <see langword="null"/> follows the spec.</param>
-        /// <returns>The env; the caller owns it.</returns>
-        /// <exception cref="TypeError">Thrown when the env is not an <c>Env&lt;TObs, TAct&gt;</c> or cannot be built from the kwargs.</exception>
+        /// <param name="wrappers">The wrappers to put around the spec's stack, the first innermost; <see langword="null"/> or empty puts none.</param>
+        /// <returns>The env, the outermost of <paramref name="wrappers"/> when any; the caller owns it.</returns>
+        /// <exception cref="ArgumentException">Thrown when <paramref name="wrappers"/> holds a <see langword="null"/> element, before anything is built.</exception>
+        /// <exception cref="TypeError">Thrown when <paramref name="spec"/> is <see langword="null"/>, the env returned is not an <c>Env&lt;TObs, TAct&gt;</c>, the env cannot be built from the kwargs, or a wrapper cannot wrap it.</exception>
         /// <exception cref="Error">Thrown when the spec has no entry point.</exception>
         /// <exception cref="ModuleNotFoundError">Thrown when a string entry point names a module that does not exist.</exception>
         /// <exception cref="AttributeError">Thrown when a string entry point's namespace has no such class.</exception>
         /// <exception cref="InvalidMetadata">Thrown when the env class's <c>ClassMetadata</c> is not a dict.</exception>
         /// <exception cref="ValueError">Thrown when a recorded wrapper cannot be re-created.</exception>
-        public static Env<TObs, TAct> Make<TObs, TAct>(EnvSpec spec, object? kwargs = null, long? maxEpisodeSteps = null, bool? disableEnvChecker = null) =>
-            EnvRegistry.Make<TObs, TAct>(spec, kwargs, maxEpisodeSteps, disableEnvChecker);
+        /// <exception cref="Exception">Whatever a wrapper in <paramref name="wrappers"/> raises for the env, after make disposes what it built.</exception>
+        public static Env<TObs, TAct> Make<TObs, TAct>(EnvSpec spec, object? kwargs = null, long? maxEpisodeSteps = null, bool? disableEnvChecker = null,
+            IEnumerable<WrapperOptions>? wrappers = null) =>
+            (Env<TObs, TAct>)EnvRegistry.MakeWithViewer(SpecOrRefuse(spec), kwargs, maxEpisodeSteps, disableEnvChecker, null, (typeof(TObs), typeof(TAct)), wrappers);
 
         /// <summary>
         ///     Builds a vector env of copies of a registered env (<c>gymnasium.make_vec</c>): its own vectorized class when the
@@ -218,11 +263,17 @@ namespace Gym {
         /// <param name="kwargs">The env's other constructor arguments by Python name: a dictionary, an options record, or an anonymous object.</param>
         /// <param name="maxEpisodeSteps">The step limit instead of the spec's; <c>-1</c> adds no <c>TimeLimit</c>.</param>
         /// <param name="disableEnvChecker">Whether to leave out <c>PassiveEnvChecker</c>; <see langword="null"/> follows the spec.</param>
-        /// <returns>The env; the caller owns it.</returns>
+        /// <param name="wrappers">
+        ///     The wrappers to put around make's result (DR-117…DR-119), the first innermost, outside every layer make adds,
+        ///     <c>HumanRendering</c> and <c>RenderCollection</c> included: <c>new RecordVideoOptions { VideoFolder = "videos" }</c>
+        ///     records an <c>rgb_array</c> env; <see langword="null"/> or empty puts none.
+        /// </param>
+        /// <returns>The env, the outermost of <paramref name="wrappers"/> when any; the caller owns it.</returns>
+        /// <exception cref="ArgumentException">Thrown when <paramref name="wrappers"/> holds a <see langword="null"/> element, before anything is built.</exception>
         /// <exception cref="TypeError">
         ///     Thrown when <paramref name="kwargs"/> also holds <c>render_mode</c> (<c>make() got multiple values for keyword
-        ///     argument 'render_mode'</c>), or the env cannot be built from the kwargs (an env without a <c>viewer_factory</c>
-        ///     parameter refuses a factory).
+        ///     argument 'render_mode'</c>), the env cannot be built from the kwargs (an env without a <c>viewer_factory</c>
+        ///     parameter refuses a factory), or a wrapper cannot wrap it.
         /// </exception>
         /// <exception cref="ArgumentOutOfRangeException">Thrown for a value <see cref="RenderMode"/> does not declare.</exception>
         /// <exception cref="Error">Thrown when the id is not registered or has no entry point.</exception>
@@ -234,12 +285,13 @@ namespace Gym {
         /// <exception cref="AttributeError">Thrown when a string entry point's namespace has no such class.</exception>
         /// <exception cref="InvalidMetadata">Thrown when the env class's <c>ClassMetadata</c> is not a dict.</exception>
         /// <exception cref="ValueError">Thrown when a recorded wrapper cannot be re-created.</exception>
+        /// <exception cref="Exception">Whatever a wrapper in <paramref name="wrappers"/> raises for the env (<c>RecordVideo</c>'s <see cref="ValueError"/> in <c>human</c> mode), after make disposes what it built.</exception>
         public static IEnv Make(string id, RenderMode renderMode, EnvViewerFactory? viewerFactory = null, object? kwargs = null, long? maxEpisodeSteps = null,
-            bool? disableEnvChecker = null) =>
-            EnvRegistry.MakeWithViewer(id, WithRenderMode("make", kwargs, RenderModes.Name(renderMode)), maxEpisodeSteps, disableEnvChecker, viewerFactory, null);
+            bool? disableEnvChecker = null, IEnumerable<WrapperOptions>? wrappers = null) =>
+            EnvRegistry.MakeWithViewer(id, WithRenderMode("make", kwargs, RenderModes.Name(renderMode)), maxEpisodeSteps, disableEnvChecker, viewerFactory, null, wrappers);
 
         /// <summary>
-        ///     <see cref="Make(string, RenderMode, EnvViewerFactory, object, long?, bool?)"/> with Gymnasium's string for the
+        ///     <see cref="Make(string, RenderMode, EnvViewerFactory, object, long?, bool?, IEnumerable{WrapperOptions})"/> with Gymnasium's string for the
         ///     mode (DR-84): any string Gymnasium accepts, a custom env's own modes included (DR-93); <see langword="null"/>
         ///     leaves the spec's mode as it is.
         /// </summary>
@@ -249,8 +301,10 @@ namespace Gym {
         /// <param name="kwargs">The env's other constructor arguments by Python name.</param>
         /// <param name="maxEpisodeSteps">The step limit instead of the spec's; <c>-1</c> adds no <c>TimeLimit</c>.</param>
         /// <param name="disableEnvChecker">Whether to leave out <c>PassiveEnvChecker</c>; <see langword="null"/> follows the spec.</param>
-        /// <returns>The env; the caller owns it.</returns>
-        /// <exception cref="TypeError">Thrown when <paramref name="kwargs"/> also holds <c>render_mode</c>, or the env cannot be built from the kwargs.</exception>
+        /// <param name="wrappers">The wrappers to put around make's result (DR-117…DR-119), the first innermost; <see langword="null"/> or empty puts none.</param>
+        /// <returns>The env, the outermost of <paramref name="wrappers"/> when any; the caller owns it.</returns>
+        /// <exception cref="ArgumentException">Thrown when <paramref name="wrappers"/> holds a <see langword="null"/> element, before anything is built.</exception>
+        /// <exception cref="TypeError">Thrown when <paramref name="kwargs"/> also holds <c>render_mode</c>, the env cannot be built from the kwargs, or a wrapper cannot wrap it.</exception>
         /// <exception cref="Error">Thrown when the id is not registered or has no entry point.</exception>
         /// <exception cref="NamespaceNotFound">Thrown when the id's namespace is unknown.</exception>
         /// <exception cref="NameNotFound">Thrown when the name is unknown.</exception>
@@ -260,28 +314,33 @@ namespace Gym {
         /// <exception cref="AttributeError">Thrown when a string entry point's namespace has no such class.</exception>
         /// <exception cref="InvalidMetadata">Thrown when the env class's <c>ClassMetadata</c> is not a dict.</exception>
         /// <exception cref="ValueError">Thrown when a recorded wrapper cannot be re-created.</exception>
+        /// <exception cref="Exception">Whatever a wrapper in <paramref name="wrappers"/> raises for the env, after make disposes what it built.</exception>
         public static IEnv Make(string id, string? renderMode, EnvViewerFactory? viewerFactory = null, object? kwargs = null, long? maxEpisodeSteps = null,
-            bool? disableEnvChecker = null) =>
-            EnvRegistry.MakeWithViewer(id, WithRenderMode("make", kwargs, renderMode), maxEpisodeSteps, disableEnvChecker, viewerFactory, null);
+            bool? disableEnvChecker = null, IEnumerable<WrapperOptions>? wrappers = null) =>
+            EnvRegistry.MakeWithViewer(id, WithRenderMode("make", kwargs, renderMode), maxEpisodeSteps, disableEnvChecker, viewerFactory, null, wrappers);
 
-        /// <summary>Builds the env a spec describes in a render mode, with its viewer (DR-84, DR-89); see <see cref="Make(string, RenderMode, EnvViewerFactory, object, long?, bool?)"/>.</summary>
+        /// <summary>Builds the env a spec describes in a render mode, with its viewer (DR-84, DR-89); see <see cref="Make(string, RenderMode, EnvViewerFactory, object, long?, bool?, IEnumerable{WrapperOptions})"/>.</summary>
         /// <param name="spec">The spec.</param>
         /// <param name="renderMode">The render mode.</param>
         /// <param name="viewerFactory">The factory the human window opens from; <see langword="null"/> falls back to <see cref="HumanViewerFactory"/>.</param>
         /// <param name="kwargs">The env's other constructor arguments by Python name, over the spec's.</param>
         /// <param name="maxEpisodeSteps">The step limit instead of the spec's; <c>-1</c> adds no <c>TimeLimit</c>.</param>
         /// <param name="disableEnvChecker">Whether to leave out <c>PassiveEnvChecker</c>; <see langword="null"/> follows the spec.</param>
-        /// <returns>The env; the caller owns it.</returns>
-        /// <exception cref="TypeError">Thrown when <paramref name="spec"/> is <see langword="null"/>, <paramref name="kwargs"/> also holds <c>render_mode</c>, or the env cannot be built.</exception>
+        /// <param name="wrappers">The wrappers to put around the spec's stack (DR-117…DR-119), the first innermost; <see langword="null"/> or empty puts none.</param>
+        /// <returns>The env, the outermost of <paramref name="wrappers"/> when any; the caller owns it.</returns>
+        /// <exception cref="ArgumentException">Thrown when <paramref name="wrappers"/> holds a <see langword="null"/> element, before anything is built.</exception>
+        /// <exception cref="TypeError">Thrown when <paramref name="spec"/> is <see langword="null"/>, <paramref name="kwargs"/> also holds <c>render_mode</c>, the env cannot be built, or a wrapper cannot wrap it.</exception>
         /// <exception cref="ArgumentOutOfRangeException">Thrown for a value <see cref="RenderMode"/> does not declare.</exception>
         /// <exception cref="Error">Thrown when the spec has no entry point.</exception>
         /// <exception cref="ModuleNotFoundError">Thrown when a string entry point names a module that does not exist.</exception>
         /// <exception cref="AttributeError">Thrown when a string entry point's namespace has no such class.</exception>
         /// <exception cref="InvalidMetadata">Thrown when the env class's <c>ClassMetadata</c> is not a dict.</exception>
         /// <exception cref="ValueError">Thrown when a recorded wrapper cannot be re-created.</exception>
+        /// <exception cref="Exception">Whatever a wrapper in <paramref name="wrappers"/> raises for the env, after make disposes what it built.</exception>
         public static IEnv Make(EnvSpec spec, RenderMode renderMode, EnvViewerFactory? viewerFactory = null, object? kwargs = null, long? maxEpisodeSteps = null,
-            bool? disableEnvChecker = null) =>
-            EnvRegistry.MakeWithViewer(SpecOrRefuse(spec), WithRenderMode("make", kwargs, RenderModes.Name(renderMode)), maxEpisodeSteps, disableEnvChecker, viewerFactory, null);
+            bool? disableEnvChecker = null, IEnumerable<WrapperOptions>? wrappers = null) =>
+            EnvRegistry.MakeWithViewer(SpecOrRefuse(spec), WithRenderMode("make", kwargs, RenderModes.Name(renderMode)), maxEpisodeSteps, disableEnvChecker, viewerFactory, null,
+                wrappers);
 
         /// <summary>Builds the env a spec describes in a render mode given as Gymnasium's string, with its viewer (DR-84, DR-89).</summary>
         /// <param name="spec">The spec.</param>
@@ -290,28 +349,33 @@ namespace Gym {
         /// <param name="kwargs">The env's other constructor arguments by Python name, over the spec's.</param>
         /// <param name="maxEpisodeSteps">The step limit instead of the spec's; <c>-1</c> adds no <c>TimeLimit</c>.</param>
         /// <param name="disableEnvChecker">Whether to leave out <c>PassiveEnvChecker</c>; <see langword="null"/> follows the spec.</param>
-        /// <returns>The env; the caller owns it.</returns>
-        /// <exception cref="TypeError">Thrown when <paramref name="spec"/> is <see langword="null"/>, <paramref name="kwargs"/> also holds <c>render_mode</c>, or the env cannot be built.</exception>
+        /// <param name="wrappers">The wrappers to put around the spec's stack (DR-117…DR-119), the first innermost; <see langword="null"/> or empty puts none.</param>
+        /// <returns>The env, the outermost of <paramref name="wrappers"/> when any; the caller owns it.</returns>
+        /// <exception cref="ArgumentException">Thrown when <paramref name="wrappers"/> holds a <see langword="null"/> element, before anything is built.</exception>
+        /// <exception cref="TypeError">Thrown when <paramref name="spec"/> is <see langword="null"/>, <paramref name="kwargs"/> also holds <c>render_mode</c>, the env cannot be built, or a wrapper cannot wrap it.</exception>
         /// <exception cref="Error">Thrown when the spec has no entry point.</exception>
         /// <exception cref="ModuleNotFoundError">Thrown when a string entry point names a module that does not exist.</exception>
         /// <exception cref="AttributeError">Thrown when a string entry point's namespace has no such class.</exception>
         /// <exception cref="InvalidMetadata">Thrown when the env class's <c>ClassMetadata</c> is not a dict.</exception>
         /// <exception cref="ValueError">Thrown when a recorded wrapper cannot be re-created.</exception>
+        /// <exception cref="Exception">Whatever a wrapper in <paramref name="wrappers"/> raises for the env, after make disposes what it built.</exception>
         public static IEnv Make(EnvSpec spec, string? renderMode, EnvViewerFactory? viewerFactory = null, object? kwargs = null, long? maxEpisodeSteps = null,
-            bool? disableEnvChecker = null) =>
-            EnvRegistry.MakeWithViewer(SpecOrRefuse(spec), WithRenderMode("make", kwargs, renderMode), maxEpisodeSteps, disableEnvChecker, viewerFactory, null);
+            bool? disableEnvChecker = null, IEnumerable<WrapperOptions>? wrappers = null) =>
+            EnvRegistry.MakeWithViewer(SpecOrRefuse(spec), WithRenderMode("make", kwargs, renderMode), maxEpisodeSteps, disableEnvChecker, viewerFactory, null, wrappers);
 
-        /// <summary>Builds a registered env typed (DR-10), in a render mode, with its viewer (DR-84, DR-89); see <see cref="Make(string, RenderMode, EnvViewerFactory, object, long?, bool?)"/>.</summary>
-        /// <typeparam name="TObs">The observation type the env must have.</typeparam>
-        /// <typeparam name="TAct">The action type the env must have.</typeparam>
+        /// <summary>Builds a registered env typed (DR-10), in a render mode, with its viewer (DR-84, DR-89); see <see cref="Make(string, RenderMode, EnvViewerFactory, object, long?, bool?, IEnumerable{WrapperOptions})"/>.</summary>
+        /// <typeparam name="TObs">The observation type the env returned must have (the outermost wrapper's, when any).</typeparam>
+        /// <typeparam name="TAct">The action type the env returned must have.</typeparam>
         /// <param name="id">The id.</param>
         /// <param name="renderMode">The render mode.</param>
         /// <param name="viewerFactory">The factory the human window opens from; <see langword="null"/> falls back to <see cref="HumanViewerFactory"/>.</param>
         /// <param name="kwargs">The env's other constructor arguments by Python name, over the spec's.</param>
         /// <param name="maxEpisodeSteps">The step limit instead of the spec's; <c>-1</c> adds no <c>TimeLimit</c>.</param>
         /// <param name="disableEnvChecker">Whether to leave out <c>PassiveEnvChecker</c>; <see langword="null"/> follows the spec.</param>
-        /// <returns>The env; the caller owns it.</returns>
-        /// <exception cref="TypeError">Thrown when the env is not an <c>Env&lt;TObs, TAct&gt;</c>, <paramref name="kwargs"/> also holds <c>render_mode</c>, or the env cannot be built.</exception>
+        /// <param name="wrappers">The wrappers to put around make's result (DR-117…DR-119), the first innermost; <see langword="null"/> or empty puts none.</param>
+        /// <returns>The env, the outermost of <paramref name="wrappers"/> when any; the caller owns it.</returns>
+        /// <exception cref="ArgumentException">Thrown when <paramref name="wrappers"/> holds a <see langword="null"/> element, before anything is built.</exception>
+        /// <exception cref="TypeError">Thrown when the env returned is not an <c>Env&lt;TObs, TAct&gt;</c>, <paramref name="kwargs"/> also holds <c>render_mode</c>, the env cannot be built, or a wrapper cannot wrap it.</exception>
         /// <exception cref="ArgumentOutOfRangeException">Thrown for a value <see cref="RenderMode"/> does not declare.</exception>
         /// <exception cref="Error">Thrown when the id is not registered or has no entry point.</exception>
         /// <exception cref="NamespaceNotFound">Thrown when the id's namespace is unknown.</exception>
@@ -322,22 +386,25 @@ namespace Gym {
         /// <exception cref="AttributeError">Thrown when a string entry point's namespace has no such class.</exception>
         /// <exception cref="InvalidMetadata">Thrown when the env class's <c>ClassMetadata</c> is not a dict.</exception>
         /// <exception cref="ValueError">Thrown when a recorded wrapper cannot be re-created.</exception>
+        /// <exception cref="Exception">Whatever a wrapper in <paramref name="wrappers"/> raises for the env, after make disposes what it built.</exception>
         public static Env<TObs, TAct> Make<TObs, TAct>(string id, RenderMode renderMode, EnvViewerFactory? viewerFactory = null, object? kwargs = null,
-            long? maxEpisodeSteps = null, bool? disableEnvChecker = null) =>
+            long? maxEpisodeSteps = null, bool? disableEnvChecker = null, IEnumerable<WrapperOptions>? wrappers = null) =>
             (Env<TObs, TAct>)EnvRegistry.MakeWithViewer(id, WithRenderMode("make", kwargs, RenderModes.Name(renderMode)), maxEpisodeSteps, disableEnvChecker, viewerFactory,
-                (typeof(TObs), typeof(TAct)));
+                (typeof(TObs), typeof(TAct)), wrappers);
 
         /// <summary>Builds a registered env typed (DR-10), in a render mode given as Gymnasium's string, with its viewer (DR-84, DR-89).</summary>
-        /// <typeparam name="TObs">The observation type the env must have.</typeparam>
-        /// <typeparam name="TAct">The action type the env must have.</typeparam>
+        /// <typeparam name="TObs">The observation type the env returned must have (the outermost wrapper's, when any).</typeparam>
+        /// <typeparam name="TAct">The action type the env returned must have.</typeparam>
         /// <param name="id">The id.</param>
         /// <param name="renderMode">The render mode's string, or <see langword="null"/> for none given.</param>
         /// <param name="viewerFactory">The factory the human window opens from; <see langword="null"/> falls back to <see cref="HumanViewerFactory"/>.</param>
         /// <param name="kwargs">The env's other constructor arguments by Python name, over the spec's.</param>
         /// <param name="maxEpisodeSteps">The step limit instead of the spec's; <c>-1</c> adds no <c>TimeLimit</c>.</param>
         /// <param name="disableEnvChecker">Whether to leave out <c>PassiveEnvChecker</c>; <see langword="null"/> follows the spec.</param>
-        /// <returns>The env; the caller owns it.</returns>
-        /// <exception cref="TypeError">Thrown when the env is not an <c>Env&lt;TObs, TAct&gt;</c>, <paramref name="kwargs"/> also holds <c>render_mode</c>, or the env cannot be built.</exception>
+        /// <param name="wrappers">The wrappers to put around make's result (DR-117…DR-119), the first innermost; <see langword="null"/> or empty puts none.</param>
+        /// <returns>The env, the outermost of <paramref name="wrappers"/> when any; the caller owns it.</returns>
+        /// <exception cref="ArgumentException">Thrown when <paramref name="wrappers"/> holds a <see langword="null"/> element, before anything is built.</exception>
+        /// <exception cref="TypeError">Thrown when the env returned is not an <c>Env&lt;TObs, TAct&gt;</c>, <paramref name="kwargs"/> also holds <c>render_mode</c>, the env cannot be built, or a wrapper cannot wrap it.</exception>
         /// <exception cref="Error">Thrown when the id is not registered or has no entry point.</exception>
         /// <exception cref="NamespaceNotFound">Thrown when the id's namespace is unknown.</exception>
         /// <exception cref="NameNotFound">Thrown when the name is unknown.</exception>
@@ -347,53 +414,60 @@ namespace Gym {
         /// <exception cref="AttributeError">Thrown when a string entry point's namespace has no such class.</exception>
         /// <exception cref="InvalidMetadata">Thrown when the env class's <c>ClassMetadata</c> is not a dict.</exception>
         /// <exception cref="ValueError">Thrown when a recorded wrapper cannot be re-created.</exception>
+        /// <exception cref="Exception">Whatever a wrapper in <paramref name="wrappers"/> raises for the env, after make disposes what it built.</exception>
         public static Env<TObs, TAct> Make<TObs, TAct>(string id, string? renderMode, EnvViewerFactory? viewerFactory = null, object? kwargs = null,
-            long? maxEpisodeSteps = null, bool? disableEnvChecker = null) =>
+            long? maxEpisodeSteps = null, bool? disableEnvChecker = null, IEnumerable<WrapperOptions>? wrappers = null) =>
             (Env<TObs, TAct>)EnvRegistry.MakeWithViewer(id, WithRenderMode("make", kwargs, renderMode), maxEpisodeSteps, disableEnvChecker, viewerFactory,
-                (typeof(TObs), typeof(TAct)));
+                (typeof(TObs), typeof(TAct)), wrappers);
 
         /// <summary>Builds the env a spec describes, typed (DR-10), in a render mode, with its viewer (DR-84, DR-89).</summary>
-        /// <typeparam name="TObs">The observation type the env must have.</typeparam>
-        /// <typeparam name="TAct">The action type the env must have.</typeparam>
+        /// <typeparam name="TObs">The observation type the env returned must have (the outermost wrapper's, when any).</typeparam>
+        /// <typeparam name="TAct">The action type the env returned must have.</typeparam>
         /// <param name="spec">The spec.</param>
         /// <param name="renderMode">The render mode.</param>
         /// <param name="viewerFactory">The factory the human window opens from; <see langword="null"/> falls back to <see cref="HumanViewerFactory"/>.</param>
         /// <param name="kwargs">The env's other constructor arguments by Python name, over the spec's.</param>
         /// <param name="maxEpisodeSteps">The step limit instead of the spec's; <c>-1</c> adds no <c>TimeLimit</c>.</param>
         /// <param name="disableEnvChecker">Whether to leave out <c>PassiveEnvChecker</c>; <see langword="null"/> follows the spec.</param>
-        /// <returns>The env; the caller owns it.</returns>
-        /// <exception cref="TypeError">Thrown when <paramref name="spec"/> is <see langword="null"/>, the env is not an <c>Env&lt;TObs, TAct&gt;</c>, <paramref name="kwargs"/> also holds <c>render_mode</c>, or the env cannot be built.</exception>
+        /// <param name="wrappers">The wrappers to put around the spec's stack (DR-117…DR-119), the first innermost; <see langword="null"/> or empty puts none.</param>
+        /// <returns>The env, the outermost of <paramref name="wrappers"/> when any; the caller owns it.</returns>
+        /// <exception cref="ArgumentException">Thrown when <paramref name="wrappers"/> holds a <see langword="null"/> element, before anything is built.</exception>
+        /// <exception cref="TypeError">Thrown when <paramref name="spec"/> is <see langword="null"/>, the env returned is not an <c>Env&lt;TObs, TAct&gt;</c>, <paramref name="kwargs"/> also holds <c>render_mode</c>, the env cannot be built, or a wrapper cannot wrap it.</exception>
         /// <exception cref="ArgumentOutOfRangeException">Thrown for a value <see cref="RenderMode"/> does not declare.</exception>
         /// <exception cref="Error">Thrown when the spec has no entry point.</exception>
         /// <exception cref="ModuleNotFoundError">Thrown when a string entry point names a module that does not exist.</exception>
         /// <exception cref="AttributeError">Thrown when a string entry point's namespace has no such class.</exception>
         /// <exception cref="InvalidMetadata">Thrown when the env class's <c>ClassMetadata</c> is not a dict.</exception>
         /// <exception cref="ValueError">Thrown when a recorded wrapper cannot be re-created.</exception>
+        /// <exception cref="Exception">Whatever a wrapper in <paramref name="wrappers"/> raises for the env, after make disposes what it built.</exception>
         public static Env<TObs, TAct> Make<TObs, TAct>(EnvSpec spec, RenderMode renderMode, EnvViewerFactory? viewerFactory = null, object? kwargs = null,
-            long? maxEpisodeSteps = null, bool? disableEnvChecker = null) =>
+            long? maxEpisodeSteps = null, bool? disableEnvChecker = null, IEnumerable<WrapperOptions>? wrappers = null) =>
             (Env<TObs, TAct>)EnvRegistry.MakeWithViewer(SpecOrRefuse(spec), WithRenderMode("make", kwargs, RenderModes.Name(renderMode)), maxEpisodeSteps, disableEnvChecker,
-                viewerFactory, (typeof(TObs), typeof(TAct)));
+                viewerFactory, (typeof(TObs), typeof(TAct)), wrappers);
 
         /// <summary>Builds the env a spec describes, typed (DR-10), in a render mode given as Gymnasium's string, with its viewer (DR-84, DR-89).</summary>
-        /// <typeparam name="TObs">The observation type the env must have.</typeparam>
-        /// <typeparam name="TAct">The action type the env must have.</typeparam>
+        /// <typeparam name="TObs">The observation type the env returned must have (the outermost wrapper's, when any).</typeparam>
+        /// <typeparam name="TAct">The action type the env returned must have.</typeparam>
         /// <param name="spec">The spec.</param>
         /// <param name="renderMode">The render mode's string, or <see langword="null"/> for none given.</param>
         /// <param name="viewerFactory">The factory the human window opens from; <see langword="null"/> falls back to <see cref="HumanViewerFactory"/>.</param>
         /// <param name="kwargs">The env's other constructor arguments by Python name, over the spec's.</param>
         /// <param name="maxEpisodeSteps">The step limit instead of the spec's; <c>-1</c> adds no <c>TimeLimit</c>.</param>
         /// <param name="disableEnvChecker">Whether to leave out <c>PassiveEnvChecker</c>; <see langword="null"/> follows the spec.</param>
-        /// <returns>The env; the caller owns it.</returns>
-        /// <exception cref="TypeError">Thrown when <paramref name="spec"/> is <see langword="null"/>, the env is not an <c>Env&lt;TObs, TAct&gt;</c>, <paramref name="kwargs"/> also holds <c>render_mode</c>, or the env cannot be built.</exception>
+        /// <param name="wrappers">The wrappers to put around the spec's stack (DR-117…DR-119), the first innermost; <see langword="null"/> or empty puts none.</param>
+        /// <returns>The env, the outermost of <paramref name="wrappers"/> when any; the caller owns it.</returns>
+        /// <exception cref="ArgumentException">Thrown when <paramref name="wrappers"/> holds a <see langword="null"/> element, before anything is built.</exception>
+        /// <exception cref="TypeError">Thrown when <paramref name="spec"/> is <see langword="null"/>, the env returned is not an <c>Env&lt;TObs, TAct&gt;</c>, <paramref name="kwargs"/> also holds <c>render_mode</c>, the env cannot be built, or a wrapper cannot wrap it.</exception>
         /// <exception cref="Error">Thrown when the spec has no entry point.</exception>
         /// <exception cref="ModuleNotFoundError">Thrown when a string entry point names a module that does not exist.</exception>
         /// <exception cref="AttributeError">Thrown when a string entry point's namespace has no such class.</exception>
         /// <exception cref="InvalidMetadata">Thrown when the env class's <c>ClassMetadata</c> is not a dict.</exception>
         /// <exception cref="ValueError">Thrown when a recorded wrapper cannot be re-created.</exception>
+        /// <exception cref="Exception">Whatever a wrapper in <paramref name="wrappers"/> raises for the env, after make disposes what it built.</exception>
         public static Env<TObs, TAct> Make<TObs, TAct>(EnvSpec spec, string? renderMode, EnvViewerFactory? viewerFactory = null, object? kwargs = null,
-            long? maxEpisodeSteps = null, bool? disableEnvChecker = null) =>
+            long? maxEpisodeSteps = null, bool? disableEnvChecker = null, IEnumerable<WrapperOptions>? wrappers = null) =>
             (Env<TObs, TAct>)EnvRegistry.MakeWithViewer(SpecOrRefuse(spec), WithRenderMode("make", kwargs, renderMode), maxEpisodeSteps, disableEnvChecker, viewerFactory,
-                (typeof(TObs), typeof(TAct)));
+                (typeof(TObs), typeof(TAct)), wrappers);
 
         /// <summary>
         ///     Builds a vector env of copies of a registered env in a render mode, with the viewer every sub-env's human window
@@ -632,7 +706,7 @@ namespace Gym {
         /// <exception cref="DeprecatedEnv">Thrown when the version is older than the latest.</exception>
         public static EnvSpec Spec(string envId) => EnvRegistry.Spec(envId);
 
-        /// <summary>Registers an env for <see cref="Make(string, object, long?, bool?)"/> (<c>gymnasium.register</c>); see <see cref="EnvRegistry.Register"/>.</summary>
+        /// <summary>Registers an env for <see cref="Make(string, object, long?, bool?, IEnumerable{WrapperOptions})"/> (<c>gymnasium.register</c>); see <see cref="EnvRegistry.Register"/>.</summary>
         /// <param name="id">The id, <c>[namespace/](env-name)[-v(version)]</c>.</param>
         /// <param name="entryPoint">The env's class, an <see cref="EnvCreator"/>, or a <c>"Namespace:Class"</c> string.</param>
         /// <param name="rewardThreshold">The return at which the task counts as solved.</param>

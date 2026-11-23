@@ -12,7 +12,8 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Gym.SourceGenerators {
     /// <summary>
     ///     Gym.NET's source generator. For every class marked <c>[GymOptions]</c> (DR-34) it writes a <c>&lt;Class&gt;Options</c>
-    ///     record from the class's constructor and a constructor that takes it; for every record marked <c>[GymTuple]</c> or
+    ///     record from the class's constructor and a constructor that takes it (an <c>EnvOptions</c>, and for a wrapper a
+    ///     <c>WrapperOptions</c> naming its class, DR-117); for every record marked <c>[GymTuple]</c> or
     ///     <c>[GymDict]</c> (DR-13) it writes the conversions to and from the generic form, Python's <c>==</c> and Python's
     ///     <c>repr</c>. Generating from the code itself keeps the records in step with the constructors they describe.
     /// </summary>
@@ -37,6 +38,15 @@ namespace Gym.SourceGenerators {
 
         /// <summary>The base class of the typed info records (DR-91), whose <c>[GymDict]</c> records get <see cref="InfoRecord"/>'s members.</summary>
         private const string EnvInfoBase = "Gym.Envs.EnvInfo";
+
+        /// <summary>The interface every wrapper implements: a <c>[GymOptions]</c> class that does gets a <c>WrapperOptions</c> record (DR-117).</summary>
+        private const string WrapperInterface = "Gym.Envs.IWrapper";
+
+        /// <summary>The common base of every options record (DR-117), as generated code names it.</summary>
+        private const string EnvOptionsBase = "global::Gym.Envs.EnvOptions";
+
+        /// <summary>The base of a wrapper's options record (DR-117), which adds the wrapper class, as generated code names it.</summary>
+        private const string WrapperOptionsBase = "global::Gym.Envs.WrapperOptions";
 
         /// <summary>Types written fully qualified, special types by their keyword, nullable annotations kept.</summary>
         private static readonly SymbolDisplayFormat TypeFormat =
@@ -71,7 +81,10 @@ namespace Gym.SourceGenerators {
         /// <summary>
         ///     The options record of a <c>[GymOptions]</c> class: one property per constructor parameter (a wrapper's
         ///     <c>env</c> excepted), each remembering whether it was set, <c>ToKwargs()</c> holding the set ones by Python name,
-        ///     and a constructor of the class that takes the record.
+        ///     and a constructor of the class that takes the record. Every record derives from <c>Gym.Envs.EnvOptions</c>; a
+        ///     wrapper's (a class implementing <c>IWrapper</c> whose constructor takes <c>env</c>) derives from
+        ///     <c>Gym.Envs.WrapperOptions</c> and names its class as <c>WrapperType</c>, so <c>Make(..., wrappers: [...])</c> and
+        ///     <c>env.Wrap(...)</c> can build it over any env (DR-117).
         /// </summary>
         /// <param name="attributeContext">The attributed class.</param>
         /// <param name="cancellationToken">Cancels the transform.</param>
@@ -95,6 +108,9 @@ namespace Gym.SourceGenerators {
 
             IParameterSymbol[] options = constructor.Parameters.Where(p => p.Name != "env").ToArray();
             IParameterSymbol? env = constructor.Parameters.FirstOrDefault(p => p.Name == "env");
+            // A wrapper's record can build its wrapper around an env (DR-117) only when the class is a wrapper and the
+            // constructor the record follows takes that env; any other class gets the common base alone.
+            bool isWrapper = env is not null && type.AllInterfaces.Any(i => i.ToDisplayString() == WrapperInterface);
 
             // The record is generic when an option's type mentions the class's type parameters (a TObs fill value).
             ITypeParameterSymbol[] usedTypeParameters = type.TypeParameters.Where(t => options.Any(p => Mentions(p.Type, t))).ToArray();
@@ -116,8 +132,15 @@ namespace Gym.SourceGenerators {
             source.Append("    ///     The keyword arguments of <see cref=\"").Append(DocCref(type)).AppendLine("\"/>'s constructor as a typed record (DR-34), generated");
             source.AppendLine("    ///     from the constructor so it cannot drift from it. A property that is set becomes a keyword argument by its Python");
             source.AppendLine("    ///     name; one left unset is not passed, so <c>make</c> keeps the registered spec's value and the constructor its default.");
+            if (isWrapper) {
+                // The wrapper's own sentence: how the record is used to wrap, which an env's record has no use for.
+                source.AppendLine("    ///     As a <see cref=\"global::Gym.Envs.WrapperOptions\"/> it also wraps any env in this wrapper, closed over the env's");
+                source.AppendLine("    ///     own types: <c>Gymnasium.Make(id, wrappers: [...])</c> or <c>env.Wrap(...)</c> (DR-117).");
+            }
+
             source.AppendLine("    /// </summary>");
-            source.Append("    ").Append(accessibility).Append(" sealed partial record ").Append(recordName).Append(recordTypeArguments).AppendLine(" : global::Gym.Utils.IGymOptions {");
+            source.Append("    ").Append(accessibility).Append(" sealed partial record ").Append(recordName).Append(recordTypeArguments).Append(" : ")
+                .Append(isWrapper ? WrapperOptionsBase : EnvOptionsBase).AppendLine(" {");
 
             foreach (IParameterSymbol parameter in options) {
                 string property = PropertyName(parameter.Name);
@@ -138,9 +161,17 @@ namespace Gym.SourceGenerators {
                     .Append(field).AppendLine("Set = true; } }");
             }
 
+            if (isWrapper) {
+                // A generic class is named unbound and closed per env; a non-generic one is used as it is, so it says so.
+                string closing = type.Arity > 0 ? "its definition, closed over the types of each env it wraps" : "used as it is, so an env of other types is refused";
+                source.Append("        /// <summary>The wrapper class these options build, <see cref=\"").Append(DocCref(type)).Append("\"/>: ").Append(closing)
+                    .AppendLine(".</summary>");
+                source.Append("        public override global::System.Type WrapperType => typeof(").Append(UnboundTypeName(type)).AppendLine(");");
+            }
+
             source.AppendLine("        /// <summary>The set properties as keyword arguments by Python name, in constructor order.</summary>");
             source.AppendLine("        /// <returns>A new dict the caller owns.</returns>");
-            source.AppendLine("        public global::Gym.Envs.Info ToKwargs() {");
+            source.AppendLine("        public override global::Gym.Envs.Info ToKwargs() {");
             source.AppendLine("            var kwargs = new global::Gym.Envs.Info();");
             foreach (IParameterSymbol parameter in options) {
                 string property = PropertyName(parameter.Name);
@@ -663,6 +694,22 @@ namespace Gym.SourceGenerators {
             INamedTypeSymbol named => named.TypeArguments.Any(argument => Mentions(argument, parameter)),
             _ => false,
         };
+
+        /// <summary>
+        ///     The operand of a C# <c>typeof</c> naming a class's unbound definition, fully qualified:
+        ///     <c>global::Gym.Wrappers.TimeLimit&lt;,&gt;</c>, a non-generic class by its plain name, and each containing type with
+        ///     its own arity (<c>Outer&lt;&gt;.Inner&lt;,&gt;</c>), since C# names a nested generic class only through unbound
+        ///     containers.
+        /// </summary>
+        /// <param name="type">The class.</param>
+        /// <returns>The operand, without the <c>typeof</c>.</returns>
+        private static string UnboundTypeName(INamedTypeSymbol type) {
+            var segments = new List<string>();
+            for (INamedTypeSymbol? level = type; level is not null; level = level.ContainingType)
+                segments.Insert(0, level.Name + (level.Arity == 0 ? "" : "<" + new string(',', level.Arity - 1) + ">"));
+            string ns = type.ContainingNamespace.IsGlobalNamespace ? "" : type.ContainingNamespace.ToDisplayString() + ".";
+            return "global::" + ns + string.Join(".", segments);
+        }
 
         /// <summary>The <c>cref</c> of a type in generated documentation: its name, with <c>{T}</c> for type parameters.</summary>
         /// <param name="type">The type.</param>

@@ -446,13 +446,19 @@ namespace Gym.Envs.Registration {
         ///     env then renders <c>rgb_array</c> and opens no window). It is never recorded in the spec: a delegate is no
         ///     Gymnasium kwarg, and <c>Make(env.Spec)</c> then opens its window from the app-wide factory.
         /// </param>
+        /// <param name="wrappers">
+        ///     The caller's wrappers (DR-117…DR-119), already checked for null elements by <see cref="CheckWrappers"/>, or
+        ///     <see langword="null"/> for none: applied after every layer make adds, the first innermost, each closed over the
+        ///     types of the env beneath it.
+        /// </param>
         /// <returns>The wrapped env.</returns>
         /// <exception cref="Error">Thrown when the spec has no entry point.</exception>
-        /// <exception cref="TypeError">Thrown when the env cannot be built from the kwargs, or is not of the expected types.</exception>
+        /// <exception cref="TypeError">Thrown when the env cannot be built from the kwargs, a wrapper cannot wrap it, or the result is not of the expected types.</exception>
         /// <exception cref="InvalidMetadata">Thrown when the env class's metadata is not a dict.</exception>
         /// <exception cref="ValueError">Thrown when a recorded wrapper cannot be re-created.</exception>
+        /// <exception cref="Exception">Whatever a caller's wrapper raises for the env (<c>RecordVideo</c>'s <see cref="ValueError"/>, ...), after the stack built so far is disposed.</exception>
         private static IEnv MakeCore(EnvSpec envSpec, object? kwargs, long? maxEpisodeSteps, bool? disableEnvChecker, (Type Obs, Type Act)? expected,
-            EnvViewerFactory? viewerFactory = null) {
+            EnvViewerFactory? viewerFactory = null, IReadOnlyList<WrapperOptions>? wrappers = null) {
             // Update the env spec kwargs with the make kwargs.
             Info envSpecKwargs = envSpec.Kwargs.DeepCopy();
             envSpecKwargs.Update(PyKwargs.From(kwargs));
@@ -466,10 +472,11 @@ namespace Gym.Envs.Registration {
                 _ => throw new AttributeError($"'{PyBuiltins.TypeName(envSpec.EntryPoint)}' object has no attribute 'split'"),
             };
 
-            // The typed form refuses an env class of other types before building it; recorded wrappers may change the
-            // types, so a spec with any is checked once built instead.
-            if (expected is { } types && envCreator is Type envClass && envSpec.AdditionalWrappers.Count == 0 && EnvTypeArguments(envClass) is { } declared
-                && (declared.Obs != types.Obs || declared.Act != types.Act))
+            // The typed form refuses an env class of other types before building it; recorded wrappers and the caller's may
+            // change the types (TimeAwareObservation's object? observations), so with any of them the check waits for the
+            // whole stack instead.
+            if (expected is { } types && envCreator is Type envClass && envSpec.AdditionalWrappers.Count == 0 && (wrappers is null || wrappers.Count == 0)
+                && EnvTypeArguments(envClass) is { } declared && (declared.Obs != types.Obs || declared.Act != types.Act))
                 throw TypeMismatch(envSpec.Id, envClass, types);
 
             // Determine if to use the rendering.
@@ -565,6 +572,15 @@ namespace Gym.Envs.Registration {
                 if (applyRenderCollection)
                     env = Wrap(typeof(RenderCollection<,>), env, null);
 
+                // The caller's wrappers (DR-117…DR-119) go outside every layer make adds, as Python's `env = Wrapper(env)`
+                // after gym.make does and as make_vec applies its wrappers to each make: each is closed over the types of the
+                // env beneath it, which the one before may have changed. A wrapper that throws leaves `env` at the last layer
+                // built, which the catch below disposes with everything beneath it.
+                if (wrappers is not null) {
+                    foreach (WrapperOptions wrapper in wrappers)
+                        env = Wrap(wrapper.WrapperType, env, wrapper.ToKwargs());
+                }
+
                 if (expected is { } final && !(EnvTypeArguments(env.GetType()) is { } actual && actual.Obs == final.Obs && actual.Act == final.Act))
                     throw TypeMismatch(envSpec.Id, env.GetType(), final);
                 return env;
@@ -581,9 +597,10 @@ namespace Gym.Envs.Registration {
         }
 
         /// <summary>
-        ///     <c>make</c> with a viewer factory (DR-89): what the <c>Gymnasium</c> facade's render-mode overloads call, the
-        ///     spec found from an id or given, the factory handed to whoever opens the human window (see
-        ///     <see cref="MakeCore"/>).
+        ///     <c>make</c> as the <c>Gymnasium</c> facade's overloads call it: the spec found from an id or given, the viewer
+        ///     factory (DR-89) handed to whoever opens the human window, and the caller's wrappers (DR-117…DR-119) applied
+        ///     outside make's own layers (see <see cref="MakeCore"/>). The facade's plain overloads come here too, with no
+        ///     factory, so every form of <c>Gymnasium.Make</c> takes the same path.
         /// </summary>
         /// <param name="idOrSpec">The id (a string) or the spec.</param>
         /// <param name="kwargs">The env's constructor arguments by Python name, over the spec's.</param>
@@ -591,8 +608,10 @@ namespace Gym.Envs.Registration {
         /// <param name="disableEnvChecker">Whether to leave out <c>PassiveEnvChecker</c>; <see langword="null"/> follows the spec.</param>
         /// <param name="viewerFactory">The viewer factory, or <see langword="null"/> for the app-wide one.</param>
         /// <param name="expected">The <c>Env&lt;TObs, TAct&gt;</c> type arguments the typed form requires, or <see langword="null"/>.</param>
-        /// <returns>The env; the caller owns it.</returns>
-        /// <exception cref="TypeError">Thrown when <paramref name="idOrSpec"/> is neither, or as <see cref="Make(string, object, long?, bool?)"/> does.</exception>
+        /// <param name="wrappers">The caller's wrappers, the first innermost, or <see langword="null"/> for none.</param>
+        /// <returns>The env, the outermost of <paramref name="wrappers"/> when any; the caller owns it.</returns>
+        /// <exception cref="ArgumentException">Thrown when <paramref name="wrappers"/> holds a <see langword="null"/> element, before anything is built.</exception>
+        /// <exception cref="TypeError">Thrown when <paramref name="idOrSpec"/> is neither, when a wrapper cannot wrap the env, or as <see cref="Make(string, object, long?, bool?)"/> does.</exception>
         /// <exception cref="Error">Thrown when the id is not registered or has no entry point.</exception>
         /// <exception cref="NamespaceNotFound">Thrown when the id's namespace is unknown.</exception>
         /// <exception cref="NameNotFound">Thrown when the name is unknown.</exception>
@@ -602,26 +621,51 @@ namespace Gym.Envs.Registration {
         /// <exception cref="AttributeError">Thrown when a string entry point's namespace has no such class.</exception>
         /// <exception cref="InvalidMetadata">Thrown when the env class's <c>ClassMetadata</c> is not a dict.</exception>
         /// <exception cref="ValueError">Thrown when a recorded wrapper cannot be re-created.</exception>
+        /// <exception cref="Exception">Whatever a caller's wrapper raises for the env, after the stack built so far is disposed.</exception>
         internal static IEnv MakeWithViewer(object idOrSpec, object? kwargs, long? maxEpisodeSteps, bool? disableEnvChecker, EnvViewerFactory? viewerFactory,
-            (Type Obs, Type Act)? expected) {
+            (Type Obs, Type Act)? expected, IEnumerable<WrapperOptions>? wrappers = null) {
+            // The list is read and checked first: an unusable list is the caller's mistake, refused before an env exists to dispose.
+            IReadOnlyList<WrapperOptions>? checkedWrappers = CheckWrappers(wrappers);
             EnvSpec spec = idOrSpec switch {
                 string id => FindSpec(id),
                 EnvSpec given => given,
                 _ => throw new TypeError($"Expected id to be a string or EnvSpec, got {PyBuiltins.TypeRepr(idOrSpec)}"),
             };
-            return MakeCore(spec, kwargs, maxEpisodeSteps, disableEnvChecker, expected, viewerFactory);
+            return MakeCore(spec, kwargs, maxEpisodeSteps, disableEnvChecker, expected, viewerFactory, checkedWrappers);
+        }
+
+        /// <summary>
+        ///     Reads the caller's wrappers once (a lazy sequence runs once, not once per check and once per wrap) and refuses a
+        ///     <see langword="null"/> element, which no wrapper can be built from.
+        /// </summary>
+        /// <param name="wrappers">The wrappers as the caller gave them, or <see langword="null"/>.</param>
+        /// <returns>The wrappers as a list, or <see langword="null"/> when none were given or the sequence is empty.</returns>
+        /// <exception cref="ArgumentException">Thrown for a <see langword="null"/> element, naming its index.</exception>
+        private static IReadOnlyList<WrapperOptions>? CheckWrappers(IEnumerable<WrapperOptions>? wrappers) {
+            if (wrappers is null)
+                return null;
+            WrapperOptions[] list = wrappers.ToArray();
+            for (int i = 0; i < list.Length; i++) {
+                if (list[i] is null)
+                    throw new ArgumentException($"wrappers[{i.ToString(CultureInfo.InvariantCulture)}] is null; each element must be a wrapper's options record or WrapperOptions.Of(...)", nameof(wrappers));
+            }
+
+            return list.Length == 0 ? null : list;
         }
 
         /// <summary>
         ///     Wraps an env as Python's <c>Wrapper(env=env, **kwargs)</c> does: the wrapper class (generic definitions are
-        ///     closed over the env's types) constructed with <c>env</c> and the kwargs by Python name.
+        ///     closed over the env's types) constructed with <c>env</c> and the kwargs by Python name. make's own layers, the
+        ///     wrappers a spec records, the caller's wrappers and <see cref="EnvExtensions.Wrap"/> all come through here, so
+        ///     each is closed the same way.
         /// </summary>
         /// <param name="wrapperType">The wrapper class.</param>
         /// <param name="env">The env to wrap.</param>
         /// <param name="kwargs">The wrapper's other arguments, or <see langword="null"/>.</param>
         /// <returns>The wrapper.</returns>
         /// <exception cref="TypeError">Thrown when the kwargs also name <c>env</c>, when they do not fit the constructor, or when the class is not an env.</exception>
-        private static IEnv Wrap(Type wrapperType, IEnv env, Info? kwargs) {
+        /// <exception cref="Exception">Whatever the wrapper's constructor raises, as it raises it; <paramref name="env"/> is not disposed here, its owner decides.</exception>
+        internal static IEnv Wrap(Type wrapperType, IEnv env, Info? kwargs) {
             var arguments = new Info { ["env"] = env };
             if (kwargs is not null) {
                 if (kwargs.ContainsKey("env"))

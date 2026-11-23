@@ -297,6 +297,46 @@ observation.Dispose();
 A wrapper owns the env it wraps: disposing the outermost one closes the stack. `env.Unwrapped` is the innermost env, and
 Python attributes are reachable by their Python names through a stack (`env.GetWrapperAttr("gravity")`).
 
+### Wrapping an env of any type
+
+`new RecordEpisodeStatistics<NDArray, NDArray>(env)` needs the env's types, which the untyped `Make` only knows at run
+time: Blackjack's observations are tuples (`object?[]`), so a cast to `Env<NDArray, NDArray>` compiles and then throws.
+`Make` takes the wrappers instead and closes each over the types of the env beneath it, as it closes its own `TimeLimit`
+(DR-117…DR-120):
+
+```csharp
+using IEnv env = Gymnasium.Make("Blackjack-v1", wrappers: [new RecordEpisodeStatisticsOptions()]);
+Console.WriteLine(env);   // <RecordEpisodeStatistics<OrderEnforcing<PassiveEnvChecker<BlackjackEnv<Blackjack-v1>>>>>
+using ResetResult<object?> start = env.Reset(seed: 0);
+using StepResult<object?> step = env.Step(0);   // stick: the dealer plays and the hand ends
+var episode = (Info)step.Info["episode"]!;
+Console.WriteLine($"return {episode["r"]}, length {episode["l"]}");   // return -1, length 1
+```
+
+`Wrap` does the same for any `IEnv`, however it was built (Python's `env = Wrapper(env, **kwargs)`):
+
+```csharp
+using IEnv env = Gymnasium.Make("CartPole-v1")
+    .Wrap(new TimeAwareObservationOptions { Flatten = false })   // observations become {"obs": ..., "time": ...}
+    .Wrap(WrapperOptions.Of(typeof(Autoreset<,>)));              // a class without an options record
+Console.WriteLine(env);   // <Autoreset<TimeAwareObservation<TimeLimit<OrderEnforcing<PassiveEnvChecker<CartPoleEnv<CartPole-v1>>>>>>>
+```
+
+- A wrapper is named by its generated options record (`RecordEpisodeStatisticsOptions`, the kind of record `Make` takes for
+  an env's kwargs), which the compiler checks. `WrapperOptions.Of(typeof(X<,>), kwargs)` names any other class, your own
+  included, with its arguments by Python name, checked when it wraps.
+- The list goes outside every layer `make` adds, `RenderCollection` and `HumanRendering` included, the first innermost.
+- `Make<TObs, TAct>` takes the list too; its types are the outermost wrapper's:
+  `Gymnasium.Make<object?, NDArray>("CartPole-v1", wrappers: [new TimeAwareObservationOptions { Flatten = false }])`.
+- The stack's spec records each wrapper that records its arguments (every one of Gym.NET's does), so
+  `Gymnasium.Make(env.Spec!)` builds the same stack again.
+- When a wrapper refuses the env, `Make` disposes what it built before the error reaches you. A failed `Wrap` leaves the
+  env as it was, still yours to use or dispose.
+- `MakeVec`'s wrappers stay functions, as in Gymnasium; a function can wrap without a cast:
+  `Gymnasium.MakeVec("Blackjack-v1", 4, "sync", wrappers: [e => e.Wrap(new RecordEpisodeStatisticsOptions())])`.
+- The typed path stays: `new X<TObs, TAct>(env)` over an `Env<TObs, TAct>` gives you the wrapper itself, typed, with its
+  own members.
+
 ## Vector envs
 
 A vector env steps several copies of an env at once and returns batched arrays:
