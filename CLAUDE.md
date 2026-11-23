@@ -10,7 +10,7 @@ Gym.NET is a native C# (.NET) reinforcement learning environment toolkit and ben
 - **Roadmap:** `docs/plans/COMPLETION_PLAN.md` orders the work to one release, 1.0.0 (planned as 2.0 until decision D23 of 2026-11-12), through phases R0, P0r, P2, P3, P7, P4, P5, P6, P8, P9 (MuJoCo, resumed by DR-61) and P10, whose last step, P10.5, releases this tree as `v1.0.0+rc1` (the maintainer, 2026-11-21: CI green, then the fast-forward merge into `master` and the tag); it records the decisions D2–D25; `docs/plans/GYMNASIUM_PORT_PLAN.md` holds the per-area specifications.
 - **User docs (P10):** `docs/README.md` indexes the guides, `docs/architecture.md` and the release notes `docs/releases/RELEASE_1.0.0.md` (the body of the GitHub release `v1.0.0+rc1`); every code sample in them was compiled and run against the tree. Keep them true when the API changes.
 - **Release notes style:** the maintainer's house style, as the NumSharp and OptunaSharp releases have it: the GitHub copy of SciSharp/NumSharp's `.claude/skills/changelog/references/CHANGELOG_STYLE.md` (the local NumSharp checkout's copy is older). An owner-voice intro, `### 🧭 Overview`, a one-line `### 📦 New NuGet Packages` list, `## Detailed Breakdown` in one `<details>` block (📦, 📊, ✨, 🧩 Environments in NumSharp's ndarray slot, ⚡ with an `xLOW->xHIGH` Gymnasium ÷ Gym.NET explainer, 🎯, 🧰, 💥 last), then `### Install via NuGet` and the badge table; one bullet per physical line, ASCII hyphens only, no commit hashes, every number from a source, the Overview's counts matching the sections. The GitHub release body is the file without its H1 (and without the hidden "prepared" comment a draft carries until its release), and the release PR's body is that same text, under the release's title (the maintainer, 2026-11-21: "Gym.NET 1.0.0+rc1 - Gymnasium 1.4.0, Modernize and redesign Gym.NET"). On nuget.org the same text goes onto each package's README tab by hand (Manage > Readme > select the version > Custom): no package embeds a README, since an embedded one always wins over the owner's and can never change (`GYMNET0012`, `Directory.Build.targets`), so `README.md` is the repository's front page for GitHub alone and may use HTML. The Overview lists every env under the 39 ids, linked to its page in Gymnasium v1.4.0's documentation (`https://gymnasium.farama.org/v1.4.0/environments/<family>/<env>/`): move those links with a Gymnasium re-pin.
-- **Design gate:** `docs/plans/DESIGN_REVIEW.md` holds the approved implementation designs (DR-01…DR-127). Implement only what an approved design covers; a design question no DR-xx answers goes back to the maintainer for review before the step continues.
+- **Design gate:** `docs/plans/DESIGN_REVIEW.md` holds the approved implementation designs (DR-01…DR-129; DR-124 and DR-125 are `master`'s round 38 until the branches meet). Implement only what an approved design covers; a design question no DR-xx answers goes back to the maintainer for review before the step continues.
 - **Working branch:** `master`, from the 1.0.0+rc1 release on: `journey1`, the one working branch until then (decision D20), is fast-forwarded into it at that release.
 
 ---
@@ -91,11 +91,11 @@ refs/Gym.NET/
 │   │   │                          #   JAX's semantics written out: jit's x32 conversion, weak-type promotion, XLA's select) with their EnvState
 │   │   │                          #   records, BlackJackParams; CliffWalkingJaxEnv/BlackJackJaxEnv (tabular/*-v0, FunctionalJaxEnv's key handling
 │   │   │                          #   inlined); internal JaxRandom (threefry2x32, PRNGKey, split, randint, choice as JAX 0.12.1), JaxArray, JaxJit
-│   │   ├── Envs/Phys2d/           # Gymnasium's JAX phys2d envs, the core inlined (DR-125…DR-127): CartPoleFunctional/PendulumFunctional
+│   │   ├── Envs/Phys2d/           # Gymnasium's JAX phys2d envs, the core inlined (DR-127…DR-129): CartPoleFunctional/PendulumFunctional
 │   │   │                          #   (FuncEnv; XLA's compiled programs written out: FMA exactly where XLA fuses, its folded constants)
 │   │   │                          #   with CartPoleParams/PendulumParams; CartPoleJaxEnv/PendulumJaxEnv (phys2d/*-v0/v1) and their vector
 │   │   │                          #   envs (FunctionalJaxVectorEnv's lines inlined: a key per env, NEXT_STEP autoreset with Gymnasium's
-│   │   │                          #   quirks, the time limit; CartPole's measured remainder rule, DR-127); internal XlaMath (XLA's float32
+│   │   │                          #   quirks, the time limit; CartPole's measured remainder rule, DR-129); internal XlaMath (XLA's float32
 │   │   │                          #   sin/cos, flush-to-zero), Phys2dShapes (JAX's broadcasting), Phys2dValues
 │   │   ├── Envs/MuJoCo/           # MujocoEnv (the base: model by bundled name, SetState, DoSimulation, the resets' noise) and Gymnasium's 22
 │   │   │                          #   classes as <Name>EnvV4/<Name>EnvV5, each [PyName]d to Gymnasium's (DR-24, DR-66): Ant, HalfCheetah,
@@ -126,7 +126,7 @@ refs/Gym.NET/
 │   │   │                          #   glyphs recorded from pygame by tools/parity/record_score_font.py and embedded as Assets/fonts/freesansbold-42.json:
 │   │   │                          #   every text f"{reward:04.0f}" can show, NaN and the infinities included, DR-27, DR-48)
 │   │   ├── GymEnvironments.cs     # Register(): the built-in ids, from a module initializer (DR-12; GYMNET_DISABLE_ENV_REGISTRATION disarms it, DR-14),
-│   │   │                          #   and Gymnasium's 19 refusing ids (MuJoCo v2/v3, GymV21/V26Environment-v0: ImportError, no constants; DR-124)
+│   │   │                          #   and Gymnasium's 19 refusing ids (MuJoCo v2/v3, GymV21/V26Environment-v0: ImportError, no constants; DR-126)
 │   │   └── buildTransitive/       # Gym.NET.Environments.targets: the app-side registration initializer (DR-17)
 │   │
 │   ├── Gym.Rendering.Avalonia/    # Cross-platform GUI rendering (AvaloniaEnvViewer, StaticAvaloniaApp); keyboard and mouse input (IInteractiveEnvViewer: play; MuJoCo's window, DR-70);
@@ -271,7 +271,7 @@ dotnet test tests/Gym.Tests/Gym.Tests.csproj --filter "FullyQualifiedName~LunarL
 
 `tests/Gym.Tests.Parity` embeds CPython (pythonnet) and compares Gym.NET with `refs/Gymnasium` byte for byte and pixel for
 pixel, on the reference stack pinned in `tools/parity/manifest.json` (Python 3.12, NumPy 2.4.2, pygame-ce 2.5.8, Box2D
-2.3.10, OpenCV 4.13.0, MuJoCo 4.0.0, JAX 0.12.1 with Flax 0.12.12 for the tabular and phys2d JAX envs, DR-122; the phys2d cells need an x86-64 CPU with FMA, DR-126). Cells Gym.NET does not pass yet are `[OpenBugs("B-xx")]` (NumSharp's convention): gated runs exclude them. Full
+2.3.10, OpenCV 4.13.0, MuJoCo 4.0.0, JAX 0.12.1 with Flax 0.12.12 for the tabular and phys2d JAX envs, DR-122; the phys2d cells need an x86-64 CPU with FMA, DR-128). Cells Gym.NET does not pass yet are `[OpenBugs("B-xx")]` (NumSharp's convention): gated runs exclude them. Full
 guide: `tests/Gym.Tests.Parity/CLAUDE.md`; design: `docs/plans/GYM_PARITY_INTEROP_TESTING.md`. An interpreter without the
 `mujoco` or `jax` package fails the stack check: create the venv with `tools/parity/setup_venv.ps1`, which installs them
 (an existing venv: `pip install -r tools/parity/requirements.txt`).

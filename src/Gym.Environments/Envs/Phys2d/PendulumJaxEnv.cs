@@ -14,7 +14,7 @@ namespace Gym.Environments.Envs.Phys2d {
     /// <summary>
     ///     phys2d/Pendulum-v0: Gymnasium's JAX Pendulum (<c>PendulumJaxEnv</c>), the classic pendulum swung up by a clipped
     ///     torque, in JAX's float32. Byte for byte what Gymnasium's env returns on JAX 0.12.1: the initial states from JAX's
-    ///     keys, every step and reward as XLA's program computes them, the key after every call and the frames (DR-125, DR-126).
+    ///     keys, every step and reward as XLA's program computes them, the key after every call and the frames (DR-127, DR-128).
     /// </summary>
     /// <remarks>
     ///     <para>

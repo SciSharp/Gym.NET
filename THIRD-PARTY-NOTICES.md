@@ -391,7 +391,7 @@ bits (`jax/_src/random/core.py`).
 
 `src/Gym.Environments/Envs/Phys2d/XlaMath.cs` computes what [XLA](https://github.com/openxla/xla), as jaxlib 0.12.1 builds
 it (commit `97b8433b3ed82b78b742f751d2c7f510e5d78d25`), computes for Gymnasium's JAX phys2d envs, `phys2d/CartPole-v0`,
-`phys2d/CartPole-v1` and `phys2d/Pendulum-v0` (decisions DR-125 to DR-127). Its `Sin` and `Cos` are a C# translation of
+`phys2d/CartPole-v1` and `phys2d/Pendulum-v0` (decisions DR-127 to DR-129). Its `Sin` and `Cos` are a C# translation of
 the functions `SinCosF32`, `PayneHanekLaneF64` and `ApplyQuadrant` (`xla/codegen/intrinsic/cpp/custom_cpp_intrinsics.cc`
 and `vector_ops.h`), their range-reduction constants, polynomial coefficients and 2/pi table included; its fused
 multiply-adds, flushed subnormals and folded constants follow the programs XLA compiles from Gymnasium's functions, read

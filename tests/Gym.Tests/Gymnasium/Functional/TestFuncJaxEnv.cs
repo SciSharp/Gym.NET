@@ -9,7 +9,7 @@ using NumSharp;
 namespace Gym.Tests.Gymnasium.Functional {
     /// <summary>
     ///     Gymnasium's tests of the functional JAX envs (<c>tests/functional/test_func_jax_env.py</c>), against the phys2d
-    ///     functional envs and <c>phys2d/Pendulum-v0</c>'s vector envs (DR-125): ten steps of each functional env without a
+    ///     functional envs and <c>phys2d/Pendulum-v0</c>'s vector envs (DR-127): ten steps of each functional env without a
     ///     transform and jitted, and the episode lengths a 2-env Pendulum batch sees through 1,000 steps in every
     ///     vectorization mode.
     /// </summary>

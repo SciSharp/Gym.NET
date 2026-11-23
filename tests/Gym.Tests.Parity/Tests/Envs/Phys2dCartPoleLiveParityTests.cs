@@ -22,7 +22,7 @@ using Python.Runtime;
 namespace Gym.Tests.Parity.Tests.Envs {
     /// <summary>
     ///     phys2d/CartPole-v0 and -v1 against Gymnasium's <c>CartPoleJaxEnv</c> and <c>CartPoleJaxVectorEnv</c> on JAX 0.12.1
-    ///     (DR-125…DR-127), live and in lockstep with Gym.NET's <see cref="CartPoleJaxEnv"/> and
+    ///     (DR-127…DR-129), live and in lockstep with Gym.NET's <see cref="CartPoleJaxEnv"/> and
     ///     <see cref="CartPoleJaxVectorEnv"/>: sampled episodes past the pole's fall and balanced ones, with the key and the
     ///     float32 state after every call; every action form jit takes; Python scalars through the untyped step; seeds; frames
     ///     at the states the env makes and at injected float32 and float64 ones; the render errors; the jitted functional env
@@ -32,7 +32,7 @@ namespace Gym.Tests.Parity.Tests.Envs {
     /// <remarks>
     ///     <para>
     ///     Gymnasium's numbers are XLA's compiled program on this CPU; Gym.NET computes the program measured on the reference
-    ///     CPU (DR-126), so the single-env cells need FMA and the vector cells a CPU like the reference one (DR-127):
+    ///     CPU (DR-128), so the single-env cells need FMA and the vector cells a CPU like the reference one (DR-129):
     ///     elsewhere they report Inconclusive. Gymnasium's states and observations are JAX arrays, which the harness describes
     ///     through <c>np.asarray</c>.
     ///     </para>
@@ -134,7 +134,7 @@ namespace Gym.Tests.Parity.Tests.Envs {
         }
 
         /// <summary>
-        ///     A complex action, the one form Gym.NET refuses (DR-123's reading, recorded with round 38): Gymnasium computes
+        ///     A complex action, the one form Gym.NET refuses (DR-123's reading, recorded with round 39): Gymnasium computes
         ///     <c>sign(action - 0.5)</c> in complex64 and drops the imaginary part where the state is stacked; Gym.NET raises its
         ///     own <see cref="TypeError"/> instead, after the key was split, as any failing step does.
         /// </summary>
@@ -420,7 +420,7 @@ namespace Gym.Tests.Parity.Tests.Envs {
 
         /// <summary>
         ///     The vector env through <c>make_vec</c>'s default (the vector entry point) at the batch sizes around XLA's remainder
-        ///     rule (DR-127: 1 is the single env's program, 9 to 15 have no remainder value, the others compute the last cart's
+        ///     rule (DR-129: 1 is the single env's program, 9 to 15 have no remainder value, the others compute the last cart's
         ///     <c>theta_dot</c> there): 250 steps of the batched action space's seeded samples, every result whole (rewards as
         ///     float64) and the state, key, counters and pending autoresets after every call, through falls and autoresets.
         /// </summary>

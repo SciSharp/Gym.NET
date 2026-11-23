@@ -33,7 +33,7 @@ namespace Gym.Environments.Envs.Phys2d {
     /// <remarks>
     ///     Footgun, as in Gymnasium: the env never passes params, so its functions run with the class defaults compiled in as
     ///     constants; passing a params value, even one equal to the defaults, runs Gymnasium's other compiled program (the
-    ///     params traced as inputs, divisions not folded into products), whose last bits can differ (DR-126).
+    ///     params traced as inputs, divisions not folded into products), whose last bits can differ (DR-128).
     ///     <para>Reference: <see href="https://github.com/Farama-Foundation/Gymnasium/blob/8ba8c3a63bb4e000b7f33923f43d292acac07be1/gymnasium/envs/phys2d/cartpole.py#L29">gymnasium/envs/phys2d/cartpole.py</see>.</para>
     /// </remarks>
     public sealed record CartPoleParams(
@@ -78,8 +78,8 @@ namespace Gym.Environments.Envs.Phys2d {
     /// <summary>
     ///     CartPole as pure functions in JAX's float32 (Gymnasium's phys2d <c>CartPoleFunctional</c>), the core of
     ///     <see cref="CartPoleJaxEnv"/> and <see cref="CartPoleJaxVectorEnv"/>: the cart and pole of the classic CartPole, with
-    ///     Gymnasium's jax parameters. Each function computes what Gymnasium's jitted function returns, bit for bit (DR-125,
-    ///     DR-126): XLA's compiled program written out with <see cref="XlaMath"/>, its float32 <c>sin</c>/<c>cos</c>, its fused
+    ///     Gymnasium's jax parameters. Each function computes what Gymnasium's jitted function returns, bit for bit (DR-127,
+    ///     DR-128): XLA's compiled program written out with <see cref="XlaMath"/>, its float32 <c>sin</c>/<c>cos</c>, its fused
     ///     multiply-adds where it fuses them, its folded constants and its flush-to-zero.
     /// </summary>
     /// <remarks>
@@ -305,7 +305,7 @@ namespace Gym.Environments.Envs.Phys2d {
         /// <param name="vectorBody">Whether the vector program's fusion applies to the numerator.</param>
         /// <param name="tailThetaDot">
         ///     Whether <c>theta_dot</c> takes the single program's numerator while the other components take the vector one: the
-        ///     last value of a vector batch, which XLA's loop computes in its scalar remainder (DR-127).
+        ///     last value of a vector batch, which XLA's loop computes in its scalar remainder (DR-129).
         /// </param>
         /// <param name="next">Receives the four new values.</param>
         internal static void StepConstants(float[] s, float sign, bool vectorBody, bool tailThetaDot, Span<float> next) {

@@ -15,7 +15,7 @@ namespace Gym.Environments.Envs.Phys2d {
     /// <summary>
     ///     The vector entry point of phys2d/CartPole-v0 and -v1 (Gymnasium's <c>CartPoleJaxVectorEnv</c>): <c>num_envs</c> jax
     ///     CartPoles stepped as one vmapped XLA program, each with its own key, autoreset at the next step. Byte for byte what
-    ///     Gymnasium's vector env returns on JAX 0.12.1 on the reference CPU (DR-125, DR-126, DR-127).
+    ///     Gymnasium's vector env returns on JAX 0.12.1 on the reference CPU (DR-127, DR-128, DR-129).
     /// </summary>
     /// <remarks>
     ///     <para>
@@ -33,7 +33,7 @@ namespace Gym.Environments.Envs.Phys2d {
     ///     transition's 1.0. Rewards are float64 arrays of Gymnasium's float32 values, as Gym.NET's rewards are everywhere.
     ///     </para>
     ///     <para>
-    ///     Footgun (DR-127): XLA vectorizes the step over the batch and computes the last value (the last cart's
+    ///     Footgun (DR-129): XLA vectorizes the step over the batch and computes the last value (the last cart's
     ///     <c>theta_dot</c>) in its loop's scalar remainder, which fuses <c>thetaacc</c>'s numerator the other way round; this
     ///     env does the same, except for batches of 9 to 15, as measured on the reference CPU (AVX2 and FMA, no AVX-512).
     ///     Gymnasium on another CPU can place the remainder elsewhere. <c>render()</c> raises, as Gymnasium's does: its
@@ -211,7 +211,7 @@ namespace Gym.Environments.Envs.Phys2d {
             float[][] state = _state ?? throw new AttributeError("'CartPoleJaxVectorEnv' object has no attribute 'state'");
             float[] signs = ActionSigns(actions, n);
 
-            // The vmapped transition: XLA's vector body, its scalar remainder computing the last value (DR-127).
+            // The vmapped transition: XLA's vector body, its scalar remainder computing the last value (DR-129).
             bool tail = n == 1 || n < 9 || n > 15;
             var next = new float[n][];
             for (int i = 0; i < n; i++) {
