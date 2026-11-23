@@ -10,7 +10,7 @@ using NumSharp;
 
 namespace Gym.Tests.Envs.Registration {
     /// <summary>
-    ///     Pins DR-126: the 19 ids Gymnasium registers only to refuse them (the MuJoCo v2 and v3 ids, moved to
+    ///     Pins DR-124: the 19 ids Gymnasium registers only to refuse them (the MuJoCo v2 and v3 ids, moved to
     ///     gymnasium-robotics, and the two shimmy ids) are registered as Gymnasium registers them, so <c>make</c> warns and
     ///     raises Gymnasium's <c>ImportError</c>, and their specs print Gymnasium's function names.
     /// </summary>

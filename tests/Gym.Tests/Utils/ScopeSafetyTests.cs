@@ -166,7 +166,7 @@ namespace Gym.Tests.Utils {
             ["async"] = () => MakeVec("CartPole-v1", 3, VectorizeMode.Async),
             ["async, same step"] = () => MakeVec("CartPole-v1", 3, VectorizeMode.Async, AutoresetMode.SameStep),
             ["vector entry point"] = () => MakeVec("CartPole-v1", 3, VectorizeMode.VectorEntryPoint),
-            // The JAX vector envs keep their states in .NET arrays, their keys in NDArrays they detach (DR-96, DR-127).
+            // The JAX vector envs keep their states in .NET arrays, their keys in NDArrays they detach (DR-96, DR-125).
             ["vector entry point phys2d/CartPole-v1"] = () => MakeVec("phys2d/CartPole-v1", 3, VectorizeMode.VectorEntryPoint),
             ["vector entry point phys2d/Pendulum-v0"] = () => MakeVec("phys2d/Pendulum-v0", 2, VectorizeMode.VectorEntryPoint),
             ["sync HalfCheetah-v5"] = () => MakeVec("HalfCheetah-v5", 2, VectorizeMode.Sync),

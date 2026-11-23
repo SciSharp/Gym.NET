@@ -344,7 +344,7 @@ namespace Gym.Tests.Parity.Tests.Envs {
             // The tabular JAX envs compute in integers and exact float32 sums, as the toy_text ones do: no C runtime math.
             if (IsToyText(id) || id.StartsWith("tabular/", StringComparison.Ordinal))
                 return;
-            // The phys2d JAX envs step with XLA's fused float32 programs (FMA, DR-128) and draw with pygame's rotate_rad.
+            // The phys2d JAX envs step with XLA's fused float32 programs (FMA, DR-126) and draw with pygame's rotate_rad.
             if (id.StartsWith("phys2d/", StringComparison.Ordinal)) {
                 SkipOffXlaFmaCpu("XLA's fused float32 programs");
                 SkipOffReferencePlatform("pygame's rotate_rad cos/sin in the frames");

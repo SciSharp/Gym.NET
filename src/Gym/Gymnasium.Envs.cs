@@ -13,7 +13,7 @@ namespace Gym {
         ///     not register one, so an app without that package gets Gymnasium's <c>NameNotFound</c> for it as for the string.
         ///     A test keeps this list equal to the built-in ids registered with an env class: the 19 ids Gymnasium registers only
         ///     to refuse them (<c>Ant-v2</c>, <c>Ant-v3</c> ... <c>GymV26Environment-v0</c>, whose entry point raises
-        ///     <c>ImportError</c>) have no constant (DR-126), while <c>Pusher-v4</c>, a class that refuses, keeps its own.
+        ///     <c>ImportError</c>) have no constant (DR-124), while <c>Pusher-v4</c>, a class that refuses, keeps its own.
         ///     </para>
         ///     <para>
         ///     Footgun: inside a <c>Gym.*</c> namespace the simple name <c>Envs</c> is the <c>Gym.Envs</c> namespace, so write

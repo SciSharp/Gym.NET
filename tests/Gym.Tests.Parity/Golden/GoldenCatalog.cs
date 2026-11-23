@@ -225,7 +225,7 @@ namespace Gym.Tests.Parity.Golden {
                 FrameEvery = 1,
                 CreateDotNet = renderMode => new GymNetEnv(new BlackJackJaxEnv(renderMode: renderMode)),
             },
-            // Gymnasium's JAX phys2d envs (DR-127, DR-128): XLA's fused float32 programs written in C#, so the dynamics do not
+            // Gymnasium's JAX phys2d envs (DR-125, DR-126): XLA's fused float32 programs written in C#, so the dynamics do not
             // depend on the platform; the frames do, through pygame's rotate_rad (the C runtime's cos/sin), as CartPole's.
             // phys2d/CartPole-v1 under seeded actions until the pole falls: the float32 state from JAX's keys, every fused
             // step, a frame every 5 steps.

@@ -15,7 +15,7 @@ namespace Gym.Environments.Envs.Phys2d {
     ///     phys2d/CartPole-v0 and phys2d/CartPole-v1: Gymnasium's JAX CartPole (<c>CartPoleJaxEnv</c>), the classic cart and
     ///     pole in JAX's float32 with Gymnasium's jax parameters. Byte for byte what Gymnasium's env returns on JAX 0.12.1:
     ///     the initial states from JAX's keys, every step as XLA's program computes it, the key after every call and the frames
-    ///     (DR-127, DR-128).
+    ///     (DR-125, DR-126).
     /// </summary>
     /// <remarks>
     ///     <para>

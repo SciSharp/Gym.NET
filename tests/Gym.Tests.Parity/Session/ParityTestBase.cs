@@ -98,7 +98,7 @@ namespace Gym.Tests.Parity.Session {
         }
 
         /// <summary>
-        ///     Reports Inconclusive on a CPU without FMA, for a cell comparing Gym.NET with Gymnasium's JAX phys2d envs (DR-128):
+        ///     Reports Inconclusive on a CPU without FMA, for a cell comparing Gym.NET with Gymnasium's JAX phys2d envs (DR-126):
         ///     XLA compiles for the host CPU and fuses multiply-adds only where it has FMA, so Gymnasium's last bits move on
         ///     such a CPU, while Gym.NET always computes the fused program measured on the reference CPU.
         /// </summary>
@@ -106,12 +106,12 @@ namespace Gym.Tests.Parity.Session {
         /// <exception cref="AssertInconclusiveException">Thrown on a CPU without FMA (or not x86-64).</exception>
         protected static void SkipOffXlaFmaCpu(string cell) {
             if (!System.Runtime.Intrinsics.X86.Fma.IsSupported)
-                Assert.Inconclusive($"{cell} holds Gym.NET to XLA's fused program, which XLA compiles only on an x86-64 CPU with FMA (DR-128); this CPU has none.");
+                Assert.Inconclusive($"{cell} holds Gym.NET to XLA's fused program, which XLA compiles only on an x86-64 CPU with FMA (DR-126); this CPU has none.");
         }
 
         /// <summary>
         ///     Reports Inconclusive unless the CPU is like the reference one (FMA and AVX2, no AVX-512), for a cell comparing a
-        ///     phys2d vector env (DR-129): XLA vectorizes the batched step for the host's vector width, which decides which
+        ///     phys2d vector env (DR-127): XLA vectorizes the batched step for the host's vector width, which decides which
         ///     value its loop's scalar remainder computes; Gym.NET reproduces the rule measured on the reference CPU.
         /// </summary>
         /// <param name="cell">What depends on XLA's vectorization, for the message.</param>
@@ -119,7 +119,7 @@ namespace Gym.Tests.Parity.Session {
         protected static void SkipOffXlaVectorReferenceCpu(string cell) {
             SkipOffXlaFmaCpu(cell);
             if (!System.Runtime.Intrinsics.X86.Avx2.IsSupported || System.Runtime.Intrinsics.X86.Avx512F.IsSupported)
-                Assert.Inconclusive($"{cell} follows the vector remainder rule measured with AVX2 and without AVX-512 (DR-129); this CPU's vector width differs.");
+                Assert.Inconclusive($"{cell} follows the vector remainder rule measured with AVX2 and without AVX-512 (DR-127); this CPU's vector width differs.");
         }
     }
 }

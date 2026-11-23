@@ -15,7 +15,7 @@ namespace Gym.Environments.Envs.Phys2d {
     /// <summary>
     ///     The vector entry point of phys2d/Pendulum-v0 (Gymnasium's <c>PendulumJaxVectorEnv</c>): <c>num_envs</c> jax pendulums
     ///     stepped as one vmapped XLA program, each with its own key, autoreset at the next step. Byte for byte what
-    ///     Gymnasium's vector env returns on JAX 0.12.1 (DR-127, DR-128).
+    ///     Gymnasium's vector env returns on JAX 0.12.1 (DR-125, DR-126).
     /// </summary>
     /// <remarks>
     ///     <para>

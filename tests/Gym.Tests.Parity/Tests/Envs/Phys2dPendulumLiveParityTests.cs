@@ -21,7 +21,7 @@ using Python.Runtime;
 namespace Gym.Tests.Parity.Tests.Envs {
     /// <summary>
     ///     phys2d/Pendulum-v0 against Gymnasium's <c>PendulumJaxEnv</c> and <c>PendulumJaxVectorEnv</c> on JAX 0.12.1
-    ///     (DR-127, DR-128), live and in lockstep with Gym.NET's <see cref="PendulumJaxEnv"/> and
+    ///     (DR-125, DR-126), live and in lockstep with Gym.NET's <see cref="PendulumJaxEnv"/> and
     ///     <see cref="PendulumJaxVectorEnv"/>: sampled episodes with the key and the float32 state after every call; every
     ///     torque form jit takes or refuses (float16's own arithmetic, the clip, the first entry of a longer action, the state
     ///     an extra axis grows); Python scalars through the untyped step; seeds; frames at the states the env makes and at
@@ -31,7 +31,7 @@ namespace Gym.Tests.Parity.Tests.Envs {
     /// </summary>
     /// <remarks>
     ///     Gymnasium's numbers are XLA's compiled program on this CPU; Gym.NET computes the program measured on the reference
-    ///     CPU (DR-128), so these cells need FMA and report Inconclusive elsewhere. Reference:
+    ///     CPU (DR-126), so these cells need FMA and report Inconclusive elsewhere. Reference:
     ///     <see href="https://github.com/Farama-Foundation/Gymnasium/blob/8ba8c3a63bb4e000b7f33923f43d292acac07be1/gymnasium/envs/phys2d/pendulum.py#L240">gymnasium/envs/phys2d/pendulum.py</see>.
     /// </remarks>
     [TestClass]

@@ -3,7 +3,7 @@ using System;
 
 namespace Gym.Environments.Envs.Phys2d {
     /// <summary>
-    ///     XLA's float32 arithmetic as JAX 0.12.1 runs jitted code on x86-64 (DR-128): every operation flushes subnormals to
+    ///     XLA's float32 arithmetic as JAX 0.12.1 runs jitted code on x86-64 (DR-126): every operation flushes subnormals to
     ///     zero (flush-to-zero on results, denormals-are-zero on inputs), multiply-adds that XLA's compiled program fuses are
     ///     one rounding (<see cref="Fma"/>), and <c>sin</c>/<c>cos</c> are XLA's own float32 functions, not the C runtime's.
     ///     The phys2d envs write each compiled program out with these, operation by operation, so their numbers are

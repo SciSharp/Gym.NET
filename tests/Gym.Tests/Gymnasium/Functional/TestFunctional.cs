@@ -11,7 +11,7 @@ namespace Gym.Tests.Gymnasium.Functional {
     /// <remarks>
     ///     The JAX Blackjack and CliffWalking tests have their own files (<see cref="TestJaxBlackjack"/>,
     ///     <see cref="TestJaxCliffwalking"/>), the envs' JAX parts inlined (DR-121); <c>test_func_jax_env.py</c>, which drives
-    ///     phys2d's CartPole and Pendulum, has <see cref="TestFuncJaxEnv"/> (DR-127; Gymnasium skips that module on its CI).
+    ///     phys2d's CartPole and Pendulum, has <see cref="TestFuncJaxEnv"/> (DR-125; Gymnasium skips that module on its CI).
     ///     Reference: <see href="https://github.com/Farama-Foundation/Gymnasium/blob/8ba8c3a63bb4e000b7f33923f43d292acac07be1/tests/functional/test_functional.py">tests/functional/test_functional.py</see>.
     /// </remarks>
     [TestClass]
