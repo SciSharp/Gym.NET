@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Threading;
@@ -10,6 +11,7 @@ using Gym.Environments.Envs.Tabular;
 using Gym.Environments.Envs.ToyText;
 using Gym.Envs;
 using Gym.Envs.Registration;
+using NumSharp;
 
 namespace Gym.Environments {
     /// <summary>
@@ -37,6 +39,13 @@ namespace Gym.Environments {
     ///     Pusher, InvertedPendulum, InvertedDoublePendulum, HalfCheetah, Hopper, Swimmer, Walker2d, Ant, Humanoid and
     ///     HumanoidStandup, each v4 and v5; Pusher-v4 refuses at construction, as Gymnasium's does on MuJoCo 3 and later).
     ///     CartPole's two register <c>CartPoleVectorEnv</c> as their vectorized entry point.
+    ///     </para>
+    ///     <para>
+    ///     Gymnasium's 19 ids that only refuse register too (DR-124): the 17 MuJoCo v2 and v3 ids (Reacher-v2 ...
+    ///     HumanoidStandup-v2, each beside its family's newer versions) and GymV21Environment-v0 and GymV26Environment-v0 at the
+    ///     end, each with a function entry point that raises Gymnasium's <c>ImportError</c>, so <c>make</c>, <c>spec</c> and
+    ///     the registry answer as Gymnasium's do. <c>Gymnasium.Envs</c> has no constants for them: it names the ids registered
+    ///     with an env class.
     ///     </para>
     ///     <para>Reference: <see href="https://github.com/Farama-Foundation/Gymnasium/blob/8ba8c3a63bb4e000b7f33923f43d292acac07be1/gymnasium/envs/__init__.py">gymnasium/envs/__init__.py</see>.</para>
     /// </remarks>
@@ -117,37 +126,97 @@ namespace Gym.Environments {
             // MuJoCo
             // ----------------------------------------
             // Gym.NET's own engine, bit for bit with MuJoCo 4.0.0 (DR-61, DR-64), on Gymnasium's embedded models (DR-63).
-            // Gymnasium's v2/v3 ids, which only point at gymnasium-robotics, are not registered.
+            // Gymnasium's v2/v3 ids only point at gymnasium-robotics: they register with the refusing function, as in
+            // Gymnasium (DR-124), one delegate shared by all 17 as Python's ids share one function object.
 
             // manipulation
+            EnvRegistry.Register("Reacher-v2", MujocoPyError);
             EnvRegistry.Register("Reacher-v4", typeof(ReacherEnvV4), maxEpisodeSteps: 50, rewardThreshold: -3.75);
             EnvRegistry.Register("Reacher-v5", typeof(ReacherEnvV5), maxEpisodeSteps: 50, rewardThreshold: -3.75);
+            EnvRegistry.Register("Pusher-v2", MujocoPyError);
             // Pusher-v4 registers as in Gymnasium, and refuses at construction as Gymnasium does on MuJoCo 3 and later.
             EnvRegistry.Register("Pusher-v4", typeof(PusherEnvV4), maxEpisodeSteps: 100, rewardThreshold: 0.0);
             EnvRegistry.Register("Pusher-v5", typeof(PusherEnvV5), maxEpisodeSteps: 100, rewardThreshold: 0.0);
 
             // balance
+            EnvRegistry.Register("InvertedPendulum-v2", MujocoPyError);
             EnvRegistry.Register("InvertedPendulum-v4", typeof(InvertedPendulumEnvV4), maxEpisodeSteps: 1000, rewardThreshold: 950.0);
             EnvRegistry.Register("InvertedPendulum-v5", typeof(InvertedPendulumEnvV5), maxEpisodeSteps: 1000, rewardThreshold: 950.0);
+            EnvRegistry.Register("InvertedDoublePendulum-v2", MujocoPyError);
             EnvRegistry.Register("InvertedDoublePendulum-v4", typeof(InvertedDoublePendulumEnvV4), maxEpisodeSteps: 1000, rewardThreshold: 9100.0);
             EnvRegistry.Register("InvertedDoublePendulum-v5", typeof(InvertedDoublePendulumEnvV5), maxEpisodeSteps: 1000, rewardThreshold: 9100.0);
 
             // runners
+            EnvRegistry.Register("HalfCheetah-v2", MujocoPyError);
+            EnvRegistry.Register("HalfCheetah-v3", MujocoPyError);
             EnvRegistry.Register("HalfCheetah-v4", typeof(HalfCheetahEnvV4), maxEpisodeSteps: 1000, rewardThreshold: 4800.0);
             EnvRegistry.Register("HalfCheetah-v5", typeof(HalfCheetahEnvV5), maxEpisodeSteps: 1000, rewardThreshold: 4800.0);
+            EnvRegistry.Register("Hopper-v2", MujocoPyError);
+            EnvRegistry.Register("Hopper-v3", MujocoPyError);
             EnvRegistry.Register("Hopper-v4", typeof(HopperEnvV4), maxEpisodeSteps: 1000, rewardThreshold: 3800.0);
             EnvRegistry.Register("Hopper-v5", typeof(HopperEnvV5), maxEpisodeSteps: 1000, rewardThreshold: 3800.0);
+            EnvRegistry.Register("Swimmer-v2", MujocoPyError);
+            EnvRegistry.Register("Swimmer-v3", MujocoPyError);
             EnvRegistry.Register("Swimmer-v4", typeof(SwimmerEnvV4), maxEpisodeSteps: 1000, rewardThreshold: 360.0);
             EnvRegistry.Register("Swimmer-v5", typeof(SwimmerEnvV5), maxEpisodeSteps: 1000, rewardThreshold: 360.0);
+            EnvRegistry.Register("Walker2d-v2", MujocoPyError);
+            EnvRegistry.Register("Walker2d-v3", MujocoPyError);
             EnvRegistry.Register("Walker2d-v4", typeof(Walker2dEnvV4), maxEpisodeSteps: 1000);
             EnvRegistry.Register("Walker2d-v5", typeof(Walker2dEnvV5), maxEpisodeSteps: 1000);
+            EnvRegistry.Register("Ant-v2", MujocoPyError);
+            EnvRegistry.Register("Ant-v3", MujocoPyError);
             EnvRegistry.Register("Ant-v4", typeof(AntEnvV4), maxEpisodeSteps: 1000, rewardThreshold: 6000.0);
             EnvRegistry.Register("Ant-v5", typeof(AntEnvV5), maxEpisodeSteps: 1000, rewardThreshold: 6000.0);
+            EnvRegistry.Register("Humanoid-v2", MujocoPyError);
+            EnvRegistry.Register("Humanoid-v3", MujocoPyError);
             EnvRegistry.Register("Humanoid-v4", typeof(HumanoidEnvV4), maxEpisodeSteps: 1000);
             EnvRegistry.Register("Humanoid-v5", typeof(HumanoidEnvV5), maxEpisodeSteps: 1000);
+            EnvRegistry.Register("HumanoidStandup-v2", MujocoPyError);
             EnvRegistry.Register("HumanoidStandup-v4", typeof(HumanoidStandupEnvV4), maxEpisodeSteps: 1000);
             EnvRegistry.Register("HumanoidStandup-v5", typeof(HumanoidStandupEnvV5), maxEpisodeSteps: 1000);
+
+            // --- For shimmy compatibility
+            // Gymnasium registers these so that a missing shimmy explains itself; when installed, shimmy re-registers them.
+            // In .NET there is no shimmy to install, so they always refuse, with Gymnasium's text (DR-124).
+            EnvRegistry.Register("GymV21Environment-v0", ShimmyError);
+            EnvRegistry.Register("GymV26Environment-v0", ShimmyError);
         }
+
+        /// <summary>
+        ///     The entry point shared by Gymnasium's 17 MuJoCo v2 and v3 ids: one delegate over
+        ///     <see cref="_raise_mujoco_py_error"/>, as Python's ids share one function object, so their specs print the same
+        ///     function at the same address.
+        /// </summary>
+        private static readonly EnvCreator MujocoPyError = _raise_mujoco_py_error;
+
+        /// <summary>The entry point shared by <c>GymV21Environment-v0</c> and <c>GymV26Environment-v0</c>: one delegate over <see cref="_raise_shimmy_error"/>.</summary>
+        private static readonly EnvCreator ShimmyError = _raise_shimmy_error;
+
+        /// <summary>
+        ///     Refuses to build an env for a MuJoCo v2 or v3 id, with Gymnasium's <c>ImportError</c>: those versions ran on
+        ///     mujoco-py and moved to gymnasium-robotics (DR-124). <c>make</c> has already warned that the id is out of date
+        ///     when this runs. Named as Gymnasium's function, so a spec prints <c>&lt;function _raise_mujoco_py_error at 0x...&gt;</c>.
+        /// </summary>
+        /// <param name="kwargs">The keyword arguments <c>make</c> passes, ignored as Python's <c>*args, **kwargs</c> are.</param>
+        /// <returns>Never returns.</returns>
+        /// <exception cref="ImportError">Always, with Gymnasium's message.</exception>
+        /// <remarks>Reference: <see href="https://github.com/Farama-Foundation/Gymnasium/blob/8ba8c3a63bb4e000b7f33923f43d292acac07be1/gymnasium/envs/__init__.py#L195">gymnasium/envs/__init__.py</see>.</remarks>
+        [SuppressMessage("Style", "IDE1006:Naming Styles", Justification = "The Python function's name, which a spec prints as Gymnasium's does (DR-124).")]
+        private static IEnv _raise_mujoco_py_error(IReadOnlyDictionary<string, object?> kwargs) =>
+            throw new ImportError("The mujoco v2 and v3 based environments have been moved to the gymnasium-robotics project (https://github.com/Farama-Foundation/gymnasium-robotics).");
+
+        /// <summary>
+        ///     Refuses to build an env for <c>GymV21Environment-v0</c> or <c>GymV26Environment-v0</c>, with Gymnasium's
+        ///     <c>ImportError</c> asking for shimmy, the Python package that wraps old gym envs (DR-124). Named as Gymnasium's
+        ///     function, so a spec prints <c>&lt;function _raise_shimmy_error at 0x...&gt;</c>.
+        /// </summary>
+        /// <param name="kwargs">The keyword arguments <c>make</c> passes, ignored as Python's <c>*args, **kwargs</c> are.</param>
+        /// <returns>Never returns.</returns>
+        /// <exception cref="ImportError">Always, with Gymnasium's message.</exception>
+        /// <remarks>Reference: <see href="https://github.com/Farama-Foundation/Gymnasium/blob/8ba8c3a63bb4e000b7f33923f43d292acac07be1/gymnasium/envs/__init__.py#L392">gymnasium/envs/__init__.py</see>.</remarks>
+        [SuppressMessage("Style", "IDE1006:Naming Styles", Justification = "The Python function's name, which a spec prints as Gymnasium's does (DR-124).")]
+        private static IEnv _raise_shimmy_error(IReadOnlyDictionary<string, object?> kwargs) =>
+            throw new ImportError("To use the gym compatibility environments, run `pip install \"shimmy[gym-v21]\"` or `pip install \"shimmy[gym-v26]\"`");
 
         /// <summary>
         ///     What the module initializers call: <see cref="Register"/>, unless <see cref="DisableRegistrationVariable"/>

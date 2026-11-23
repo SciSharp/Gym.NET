@@ -127,6 +127,87 @@ namespace Gym.Tests.Parity.Tests.Registration {
             }), Outcome.Returned(ValueFacts.FromText(dotnet.Unwrapped.Spec!.Pprint(disablePrint: true)!)));
         }
 
+        /// <summary>The 19 ids Gymnasium registers only to refuse them (DR-124), in Gymnasium's registration order.</summary>
+        public static IEnumerable<object[]> RefusingIds => new[] {
+            "Reacher-v2", "Pusher-v2", "InvertedPendulum-v2", "InvertedDoublePendulum-v2", "HalfCheetah-v2", "HalfCheetah-v3",
+            "Hopper-v2", "Hopper-v3", "Swimmer-v2", "Swimmer-v3", "Walker2d-v2", "Walker2d-v3", "Ant-v2", "Ant-v3",
+            "Humanoid-v2", "Humanoid-v3", "HumanoidStandup-v2", "GymV21Environment-v0", "GymV26Environment-v0",
+        }.Select(id => new object[] { id });
+
+        /// <summary>
+        ///     The ids Gymnasium registers only to refuse them (DR-124): <c>make(id)</c>'s warnings, every one recorded (the
+        ///     MuJoCo ids' out-of-date notice), and its refusal (<c>ImportError</c>, Gymnasium's text); <c>spec(id)</c> printed
+        ///     whole (<c>pprint(print_all=True)</c>, the entry point included); and <c>to_json</c>'s refusal of a function entry
+        ///     point. Python prints a function with its object's address and Gym.NET with a stand-in, so both are masked.
+        /// </summary>
+        /// <param name="id">The id.</param>
+        /// <exception cref="ParityException">Thrown at the first difference.</exception>
+        [TestMethod]
+        [DynamicData(nameof(RefusingIds))]
+        public void Make_RefusingIds_MatchGymnasium(string id) {
+            string statements =
+                "import re, warnings\n" +
+                "import gymnasium\n" +
+                "mask = lambda s: re.sub(r' at 0x[0-9A-Fa-f]+>', ' at 0x?>', s)\n" +
+                "with warnings.catch_warnings(record=True) as caught:\n" +
+                "    warnings.simplefilter('always')\n" +
+                "    try:\n" +
+                $"        gymnasium.make('{id}')\n" +
+                "        made = None\n" +
+                "    except Exception as e:\n" +
+                "        made = (type(e).__name__, str(e))\n" +
+                $"spec = gymnasium.spec('{id}')\n" +
+                "try:\n" +
+                "    spec.to_json()\n" +
+                "    as_json = None\n" +
+                "except Exception as e:\n" +
+                "    as_json = (type(e).__name__, mask(str(e)))\n" +
+                "result = ([(w.category.__name__, str(w.message)) for w in caught], made, mask(spec.pprint(disable_print=True, print_all=True)), as_json)\n";
+            ValueFacts python = Outcome.CapturePython(() => Python.evalStmts(statements, "result")).Expect($"make, spec and to_json of '{id}'");
+
+            IReadOnlyList<WarningMessage> records;
+            ValueFacts made;
+            using (WarningCatcher catcher = Warnings.Catch()) {
+                try {
+                    Gymnasium.Make(id).Dispose();
+                    made = ValueFacts.NoneValue();
+                } catch (Exception e) {
+                    made = Pair2(e.GetType().Name, e.Message);
+                }
+
+                records = catcher.Records;
+            }
+
+            EnvSpec spec = Gymnasium.Spec(id);
+            ValueFacts asJson;
+            try {
+                spec.ToJson();
+                asJson = ValueFacts.NoneValue();
+            } catch (Exception e) {
+                asJson = Pair2(e.GetType().Name, MaskAddress(e.Message));
+            }
+
+            ValueFacts dotnet = ValueFacts.FromSequence(new[] {
+                ValueFacts.FromSequence(records.Select(w => Pair2(w.Category.ToString(), w.Message)), "list"),
+                made,
+                ValueFacts.FromText(MaskAddress(spec.Pprint(disablePrint: true, printAll: true)!)),
+                asJson,
+            }, "tuple");
+            ByteContract.AssertSame($"make, spec and to_json of '{id}'", python, dotnet);
+        }
+
+        /// <summary>A two-item tuple of texts, as the Python side builds them.</summary>
+        /// <param name="first">The first item.</param>
+        /// <param name="second">The second item.</param>
+        /// <returns>The described tuple.</returns>
+        private static ValueFacts Pair2(string first, string second) =>
+            ValueFacts.FromSequence(new[] { ValueFacts.FromText(first), ValueFacts.FromText(second) }, "tuple");
+
+        /// <summary>Masks a printed function's address (<c> at 0x1A2B&gt;</c> becomes <c> at 0x?&gt;</c>), which differs between any two runs.</summary>
+        /// <param name="text">The text.</param>
+        /// <returns>The text with every address masked.</returns>
+        private static string MaskAddress(string text) => System.Text.RegularExpressions.Regex.Replace(text, " at 0x[0-9A-Fa-f]+>", " at 0x?>");
+
         /// <summary>
         ///     Taxi-v4, pinned so it cannot drift: <c>str(make('Taxi-v4'))</c> is Gymnasium's, and so is the printed spec except
         ///     its threshold. Gymnasium registers <c>reward_threshold=8</c>, an <c>int</c> (its annotation says <c>float</c>);

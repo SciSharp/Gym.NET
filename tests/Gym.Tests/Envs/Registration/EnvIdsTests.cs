@@ -10,8 +10,9 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Gym.Tests.Envs.Registration {
     /// <summary>
-    ///     Pins DR-88: <c>Gymnasium.Envs</c> holds one constant per id Gym.NET.Environments registers, each named after its
-    ///     id (<c>"CartPole-v1"</c> is <c>CartPoleV1</c>) and holding the id's exact string, and nothing else.
+    ///     Pins DR-88 as DR-124 reads it: <c>Gymnasium.Envs</c> holds one constant per id Gym.NET.Environments registers with an
+    ///     env class, each named after its id (<c>"CartPole-v1"</c> is <c>CartPoleV1</c>) and holding the id's exact string,
+    ///     and nothing else; the 19 ids Gymnasium registers only to refuse them have none.
     /// </summary>
     [TestClass]
     public class EnvIdsTests {
@@ -24,7 +25,7 @@ namespace Gym.Tests.Envs.Registration {
 
         /// <summary>
         ///     The ids whose entry point is one of Gym.NET.Environments' classes: the built-in registrations, whatever other
-        ///     tests registered beside them.
+        ///     tests registered beside them, less the 19 refusing ids, whose entry point is a function (DR-124).
         /// </summary>
         /// <returns>The ids.</returns>
         private static HashSet<string> BuiltInIds() {
@@ -62,6 +63,22 @@ namespace Gym.Tests.Envs.Registration {
                     stem = char.ToUpperInvariant(stem[0]) + stem.Substring(1, slash - 1) + stem.Substring(slash + 1);
                 Assert.AreEqual(stem + "V" + id.Substring(dash + 2), name, $"the constant for {id}");
             }
+        }
+
+        /// <summary>
+        ///     DR-124: the 19 ids Gymnasium registers only to refuse them are registered, with function entry points, and no
+        ///     constant names them (Pusher-v4, a class that refuses, keeps its constant).
+        /// </summary>
+        [TestMethod]
+        public void TheRefusingIds_HaveNoConstants() {
+            GymEnvironments.Register();
+            HashSet<string> values = Constants().Values.ToHashSet(StringComparer.Ordinal);
+            foreach (string id in RefusingIdsTests.MujocoIds.Concat(RefusingIdsTests.ShimmyIds)) {
+                Assert.IsInstanceOfType<EnvCreator>(EnvRegistry.Registry[id].EntryPoint, id);
+                Assert.IsFalse(values.Contains(id), $"{id} has a constant");
+            }
+
+            Assert.IsTrue(values.Contains("Pusher-v4"), "Pusher-v4 keeps its constant");
         }
 
         /// <summary>A constant is the id itself: <c>Make</c> builds the same stack from it as from the string.</summary>

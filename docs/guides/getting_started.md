@@ -156,6 +156,11 @@ var spec = Gymnasium.Spec("CartPole-v1");
 Console.WriteLine($"{spec.MaxEpisodeSteps} {spec.RewardThreshold}");   // 500 475
 ```
 
+The registry also holds the 19 ids Gymnasium registers only to refuse them: the MuJoCo v2 and v3 ids (`Ant-v2`,
+`Ant-v3`, ... `HumanoidStandup-v2`, which moved to gymnasium-robotics) and `GymV21Environment-v0`/`GymV26Environment-v0`
+(which need Python's shimmy). `Gymnasium.Make` answers them as Gymnasium's `make` does: the MuJoCo ones warn that the id
+is out of date, then every one throws Gymnasium's `ImportError`. `Gymnasium.Envs` has no constants for them.
+
 ## Constructor arguments
 
 `make`'s keyword arguments are the env's constructor arguments by their Python names. Pass them as an anonymous object,
