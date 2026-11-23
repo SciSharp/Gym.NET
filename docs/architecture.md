@@ -41,7 +41,8 @@ Gymnasium's modules map to namespaces by area, with Gymnasium's class names kept
 | `gymnasium.utils` | `Gym.Utils` |
 | `gymnasium.envs.classic_control`, `toy_text` | `Gym.Environments.Envs.Classic`, `Gym.Environments.Envs.ToyText` |
 | `gymnasium.envs.tabular`, `functional_jax_env` | `Gym.Environments.Envs.Tabular`: the functional envs on `FuncEnv`, the registered `CliffWalkingJaxEnv`/`BlackJackJaxEnv` with `FunctionalJaxEnv`'s lines inlined, JAX's random functions internal (DR-121) |
-| `gymnasium.envs.phys2d` | `Gym.Environments.Envs.Phys2d`: `CartPoleFunctional`/`PendulumFunctional` with their params records, the registered `CartPoleJaxEnv`/`PendulumJaxEnv` and their vector envs with `FunctionalJaxEnv`'s and `FunctionalJaxVectorEnv`'s lines inlined, XLA's float32 math internal (`XlaMath`, DR-125, DR-126) |
+| `jax.jit`, `jax.vmap` (as `FuncEnv.transform` takes them) | `Gym.Environments.Envs.Jax`: `Jax.Jit` and `Jax.Vmap` for `FuncEnv.Transform` on the four JAX functional envs; `Jax.Vmap` batches their functions over leading axes as XLA's vmapped programs compute them, params applying to every row (DR-134…DR-137) |
+| `gymnasium.envs.phys2d` | `Gym.Environments.Envs.Phys2d`: `CartPoleFunctional`/`PendulumFunctional` with their params records, the registered `CartPoleJaxEnv`/`PendulumJaxEnv` and their vector envs with `FunctionalJaxEnv`'s and `FunctionalJaxVectorEnv`'s lines inlined (the vector envs over their `FuncEnv` vmapped with `Jax.Vmap`, DR-134), XLA's float32 math internal (`XlaMath`, DR-125, DR-126) |
 | `gymnasium.envs.box2d`, `mujoco` | `Gym.Environments.Envs.Box2D`, `Gym.Environments.Envs.MuJoCo` (the classes `AntEnvV4`/`AntEnvV5`... with Gymnasium's names as `[PyName]`, DR-66) |
 | `mujoco` (the bindings Gymnasium's MuJoCo envs call) | `Gym.MuJoCo`: `MjModel`, `MjData`, `Mujoco.MjStep`/`MjForward`/..., `MjtState`, `MjtObj` (DR-68) |
 

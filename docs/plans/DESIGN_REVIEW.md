@@ -577,6 +577,41 @@ once the measurements showed there was a choice, and, against the recommendation
 | DR-132 | Complex CartPole actions (Q1) | **"complex64 in float32 (exact)"**: `XlaMath.ComplexSignReal` computes the real part of XLA's complex64 sign in float32 (the fused magnitude, the NaN select, flush-to-zero), and CartPole's single env, both its programs (the defaults compiled in, traced params) and its vector env push with it where a real action pushes with `sign(action - 0.5)`; no complex type is involved. A complex action in any form jit takes (a complex64 or complex128 array, or a .NET `Complex` through the untyped step, as Python's complex scalar) gives Gymnasium's bits for every finite result; a NaN result is NaN, its sign bit no contract. The vector env keeps DR-127's remainder rule for complex batches, which XLA compiles otherwise at some sizes ([Consequences](#consequences-found-while-implementing)) | "complex128 (as answered)", the maintainer's first answer: Gymnasium's chain with the action kept complex128 and the real parts rounded to float32 at the end; the same bits on 1,236 of 1,920 edge steps, ulps off elsewhere and different near overflow and for infinite parts (parity by tolerance) | Gym.Environments (`Envs/Phys2d`), `tests/Gym.Tests.Parity` |
 | DR-133 | Gymnasium's `ComplexWarning` (Q2) | **"No warning"**: Gym.NET's CartPole issues no warning for a complex action, where Gymnasium's issues NumPy's `ComplexWarning` twice at the first complex step of each env and input kind; a recorded deviation, with no public API change. A parity cell pins it: Gymnasium's two warnings at the first complex step and none after, Gym.NET's none | "Warn as Gymnasium (adds category)", the recommendation: the same two warnings at the same moments, through a new `Gym.Utils.WarningCategory.ComplexWarning` (additive public API) | Gym.Environments (`Envs/Phys2d`), `tests/Gym.Tests.Parity` |
 
+### Round 41: `jax.vmap` on the JAX functional envs (2026-11-23)
+
+On `journey1`, after round 40. Its ids are above both branches' highest when written (`journey1`'s DR-133, `master`'s
+DR-131), so DR-129's renumbering at the merge leaves them as they are, and moves round 38's four above DR-137.
+
+Round 38's consequences recorded that the vector envs' `FuncEnv` takes one env's state, not a batch, because it is not
+vmapped as Gymnasium's is. The maintainer, of that reading: "Lets tackle this, using questions html". Measured first, on
+JAX 0.12.1 on the reference i9 (AVX2 and FMA, no AVX-512), against Gymnasium's functional envs transformed with
+`jax.jit` and `jax.vmap` as `FunctionalJaxVectorEnv` transforms them:
+
+- **The order does not matter**: `vmap(jit(f))` and `jit(vmap(f))` gave the same bits (0 of 300 CartPole batches differ).
+- **Row by row is XLA's vmapped program** for every function but CartPole's transition: Pendulum's four float
+  functions (0 of 200 batches at each of 6 sizes), CartPole's `initial`, `observation`, `reward` and `terminal` (at 2, 9
+  and 17), CliffWalking's and Blackjack's (0 of 300 rows each). CartPole's vmapped transition differs from the single
+  program in every row from 2 carts on: it is DR-127's vector program, and the vector env's step equals it on 901 plain
+  steps. XLA's float32 `sin`/`cos` show no lane effect (0 of 60,000).
+- **Params under vmap**: a params instance raises `ValueError` (*vmap was requested to map its argument along axis 0, which
+  implies that its rank should be at least 1, but is only 0*); per-env params, an array in every field, are mapped.
+- `None` keys pass through; Pendulum's constant `terminal` becomes an `(n,)` bool array; `state_info` returns `{}`;
+  arguments of different leading sizes raise `ValueError` (*vmap got inconsistent sizes for array axes to be mapped*,
+  listing every argument's type).
+- **Twice vmapped**, CartPole's transition differs from one vmap over the flattened batch in 11 to 63 of 80 batches at
+  10 of 12 shapes; Pendulum's transition equals it.
+
+One call put four questions, each option an HTML page, and a fifth on how to work beside a peer session in the same
+tree ("Same tree, now"). The maintainer took the recommendations for the scope and the nested case, and, against them,
+params for every row and Gym.NET's own error texts.
+
+| ID | Design | Approved | Options not taken | Applies to |
+|---|---|---|---|---|
+| DR-134 | vmap's scope (Q1) | **"Public, five JAX envs"**: `Jax.Vmap` beside `Jax.Jit`, both public in `Gym.Environments.Envs` (the static class `Jax`, `IFunctionTransform`s for `FuncEnv.Transform`), so `env.Transform(Jax.Vmap)` reads as `env.transform(jax.vmap)` and batches every function of the four functional envs behind the five JAX ids (CartPole, Pendulum, CliffWalking, Blackjack): each array argument, and each array of a state record, mapped over its leading axis, `None` passed through, the results stacked; computed row by row where that is XLA's program, CartPole's transition (and, DR-135, its `initial` with params) by the env's own batched program. The vector envs apply `Jax.Jit` then `Jax.Vmap` as Gymnasium's do, and their `Reset` and `Step` call their `FuncEnv` line for line (`transition_info` unvmapped, as Gymnasium's), so `vec.FuncEnv` takes batches and a function replaced on it changes the steps. Another `FuncEnv`'s function, one assigned over a JAX env's, or a subclass's override raises `TypeError`. Gymnasium's four `test_vmap` tests get their mirrors | Vmapped inside the vector envs only (no public transform); keep the built reading (a documented deviation); a general vmap for any functional env (a pytree mapper over C# functions) | Gym.Environments (`Envs/Jax.cs`, `Envs/JaxVmap.cs`, the four functional envs, both phys2d vector envs), `tests/Gym.Tests`, `tests/Gym.Tests.Parity` |
+| DR-135 | Params under vmap (Q2) | **"Same params for all"**: a batched function given params applies them to every row, a Gym.NET extension: Gymnasium's vmapped function raises `ValueError` for a params instance and takes only per-env params; Gym.NET's numbers equal Gymnasium's per-env params of equal values. CartPole's batched transition with params runs the vector form of the traced program, measured for it: the vector body fuses `thetaacc`'s numerator as `fma(-cos, temp, gravity * sin)`, the single traced program as `fma(gravity, sin, -(cos * temp))`, and the remainder takes the last cart's `theta_dot` but at 8 carts (every cart's), 9 to 16 and multiples of 8 (none) and 1 (the single program). CartPole's batched `initial` with params scales the first `4 * (n / 4)` carts unfused at 4 and 20 to 47 carts where `n % 8` is 4 to 7 ([Consequences](#consequences-found-while-implementing)). Blackjack's reward applies params as the un-jitted function does (DR-123), where Gymnasium's jitted and vmapped reward refuses them (`TracerBoolConversionError`) | "Refuse params, as JAX does", the recommendation: `ValueError` for any params value (per-env params have no C# form) | Gym.Environments (`Envs/JaxVmap.cs`, `CartPoleFunctional`), `tests/Gym.Tests.Parity` |
+| DR-136 | vmap's errors (Q3) | **"Gym.NET's own texts"**: a batch vmap cannot map raises Gymnasium's exception type at the same call (`ValueError` for leading sizes that differ, a 0-d argument, no array at all), with a message of Gym.NET's; the parity cells compare the types. Each row's own errors (a `None` or dimensioned action, a 0-d or empty torque, a key that is no key) stay the single functions', JAX's types and, where the single functions copy them, its texts | "JAX's own texts", the recommendation: JAX's messages with its argument names and type strings (`float32[4,4]`) | Gym.Environments (`Envs/JaxVmap.cs`), `tests/Gym.Tests.Parity` |
+| DR-137 | A second vmap (Q4) | **"Twice where exact"**: a second `Jax.Vmap` batches over two leading axes wherever row by row is Gymnasium's, and raises `NotImplementedError`, naming the function, where XLA's two-level program places its values otherwise: CartPole's transition (measured above), and, measured while implementing, CartPole's `initial` with params and Pendulum's reward ([Consequences](#consequences-found-while-implementing)) | Refuse every second vmap; measure the nested rules and reproduce them; compute the flattened batch (a documented deviation) | Gym.Environments (`Envs/JaxVmap.cs`, `CartPoleFunctional`, `PendulumFunctional`), `tests/Gym.Tests`, `tests/Gym.Tests.Parity` |
+
 ---
 
 ## Coverage by phase
@@ -983,7 +1018,8 @@ Effects of approved designs that only showed up in code. None changes a design; 
   - The vector envs' `FuncEnv` is the jitted functional env, not vmapped: its functions take one env's state, as the
     single env's do, where Gymnasium's vector env holds `func_env` after `transform(jax.vmap)` and its functions take
     batches. The vector envs batch inside `Reset` and `Step` with the measured vector program (DR-127), which a generic
-    vmap over the single functions would not reproduce.
+    vmap over the single functions would not reproduce. Until round 41, whose DR-134 vmaps it as Gymnasium's is, the
+    measured vector program now CartPole's batched transition.
   - CartPole refused a complex action with Gym.NET's own `TypeError` (after the key was split, as every failing step
     does), where Gymnasium computes `sign(action - 0.5)` in complex64 and drops the imaginary part when it stacks the
     state. Pinned in `GymNet_ComplexAction_IsRefusedWhereGymnasiumComputes` until round 40, whose DR-132 computes complex
@@ -995,7 +1031,8 @@ Effects of approved designs that only showed up in code. None changes a design; 
     `State` is drawn in float64 there and here.
   - The vector envs take CartPole's actions as a `(num_envs,)` array and Pendulum's as `(num_envs, k)` rows (the first
     column is the torque; a `(num_envs,)` array raises JAX's 0-d `IndexError`). Another batch raises `ValueError`, whose
-    text is Gym.NET's: vmap's lists every argument's type and shape. Their `render()` raises the `TypeError` Gymnasium's
+    text is Gym.NET's: vmap's lists every argument's type and shape (kept by round 41's DR-136, now from the vmap itself;
+    a `(num_envs, 1)` CartPole batch now raises JAX's concatenate `TypeError` per cart, as Gymnasium's does). Their `render()` raises the `TypeError` Gymnasium's
     unvmapped `render_image` raises on the batch, drawing nothing, as Gymnasium draws nothing before it.
   - Gymnasium's metadata is kept as it is: CartPole's single env has no `autoreset_mode` and its vector env has one,
     Pendulum the other way round, so `MakeVec("phys2d/Pendulum-v0", n)` warns as `make_vec` does.
@@ -1019,3 +1056,37 @@ Effects of approved designs that only showed up in code. None changes a design; 
     steps). The class remarks say so, and the complex vector cells take only sizes where the two rules agree.
     Reproducing the complex placement would take a second rule, partly unexplained (the change between 39 and 54, and
     511 and 513), so it is left to the maintainer's reading.
+- **DR-134…DR-137, `jax.vmap`** (2026-11-23). Every cell of `JaxVmapLiveParityTests` passes against Gymnasium on JAX
+  0.12.1 (CartPole at 18 batch sizes and Pendulum at 6, each with the defaults and 4 params sets; every size from 1 to
+  140 and 14 larger ones; the tabular envs through 30 batched steps; two vmaps over 5 shapes; the errors; the vector envs'
+  `func_env`), and every earlier phys2d and tabular cell passes on the vector envs rewritten onto their vmapped
+  `FuncEnv`. Measuring found more than the round's probes had; where the code had to choose, it chose as follows:
+  - **CartPole's batched `initial` with params is not the single program at every size.** XLA's vmapped
+    `jax.random.uniform` with traced bounds rounds `u * span` on its own before adding `minval`
+    (`max(minval, u * span + minval)`) for the first `4 * (n / 4)` carts at 4 carts and at 20 to 23, 28 to 31, 36 to 39
+    and 44 to 47; at every other size measured (1 to 140, and 160, 192, 200, 255 to 257, 500, 511 to 513, 1,000 and
+    1,023 to 1,025) it is the single fused program, as it is at every size with the defaults compiled in and for
+    Pendulum. `CartPoleFunctional.VmappedInitial` follows the measured table, under DR-135; an unmeasured size above
+    140 is taken as fused. The size cell (`GymNet_VmappedSizes_MatchGymnasium`) holds the table, and DR-127's and
+    DR-135's transition rules, to all 154 sizes: the transition rules, read from fewer sizes, held at every one.
+  - **Twice vmapped, two more functions place their values otherwise.** Over 92 shapes `(n, m)` (every pair from 1 to 9
+    and 11 larger), Pendulum's reward differs from row by row at `(4, 2)` to `(4, 8)`, with the defaults and with params,
+    and CartPole's `initial` with params at every `(n, 4)` measured and at `(4, 1)`, all its values unfused; every other
+    function of both envs equals row by row at every shape, and the tabular envs' at the parity cell's 5 shapes.
+    DR-137's rule (a second vmap where exact, a refusal naming the function elsewhere) makes both raise
+    `NotImplementedError` twice vmapped, CartPole's `initial` only with params, as the transition does; the round's
+    question page had listed all of Pendulum's functions as working twice, from a probe of the transition alone.
+  - The vector envs' `State` keeps an assigned array as given (copied), where it checked the shape and converted to
+    float32 before: a malformed state fails at the next step, as Gymnasium's does (vmap's `ValueError`, or the single
+    function's `TypeError`). The reset step's `state.at[to_reset].set(...)` (`JaxBatch.AtSet`) sets the rows in the
+    state's dtype, where Gymnasium's state assigned as a NumPy array has no `.at` and raises `AttributeError`.
+  - A batch is computed row by row: each row copied, the single function called, the results stacked. The vector envs
+    pay that per call where their own loops over float arrays were cheaper; calling `FuncEnv` as Gymnasium's lines do was
+    the point.
+  - `Jax.Vmap` knows a function by its delegate's target: the JAX env itself for its own `…Core` methods (as built, or
+    after `Jax.Jit`, the identity), a batched function for a second vmap. A lambda assigned over a slot, another
+    `FuncEnv`'s method, or a subclass's override (a delegate bound to a virtual method reports the override) raises
+    `TypeError`. `FuncEnv.Transform` applies a transform in Gymnasium's order, so a refusal leaves the functions before it
+    batched, as a failing Python `transform` leaves them.
+  - Complex CartPole batches go through the same batched transition, each cart's sign read as the single transition
+    reads it (DR-132), with DR-127's rule: round 40's note on complex batches stands.

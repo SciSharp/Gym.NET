@@ -82,7 +82,7 @@ namespace Gym.Environments.Envs.Phys2d {
     ///     </para>
     ///     <para>Reference: <see href="https://github.com/Farama-Foundation/Gymnasium/blob/8ba8c3a63bb4e000b7f33923f43d292acac07be1/gymnasium/envs/phys2d/pendulum.py#L43">gymnasium/envs/phys2d/pendulum.py</see>.</para>
     /// </remarks>
-    public class PendulumFunctional : FuncEnv<NDArray, NDArray, NDArray, NDArray, NDArray, PendulumRenderState?, PendulumParams> {
+    public class PendulumFunctional : FuncEnv<NDArray, NDArray, NDArray, NDArray, NDArray, PendulumRenderState?, PendulumParams>, IJaxVmappable {
         /// <summary>
         ///     Creates the functional env: <paramref name="options"/> set attributes by Python name first (Gymnasium's
         ///     <c>self.__dict__.update(options)</c>), then whatever they left unset takes the class's values (the spaces).
@@ -94,6 +94,21 @@ namespace Gym.Environments.Envs.Phys2d {
             ObservationSpace ??= new Box(double.NegativeInfinity, double.PositiveInfinity, new Shape(3), np.float32);
             ActionSpace ??= new Box(-2.0, 2.0, new Shape(1), np.float32);
         }
+
+        /// <summary>
+        ///     The batched form of one of the env's functions for <see cref="Jax.Vmap"/> (DR-134): every function row by row,
+        ///     which is XLA's vmapped program for Pendulum (measured equal on JAX 0.12.1 at every batch size from 1 to 140 and 14
+        ///     larger ones up to 1,025, with the compiled defaults and with per-env params of equal values). Twice vmapped,
+        ///     every function but the reward stays row by row (measured over 92 shapes); the reward, which XLA's two-level
+        ///     program computes otherwise at shapes <c>(4, 2)</c> to <c>(4, 8)</c>, refuses a second vmap (DR-137).
+        /// </summary>
+        /// <param name="function">The function in one of the env's slots.</param>
+        /// <returns>The batched function, or <see langword="null"/> when <paramref name="function"/> is not the env's.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when <paramref name="function"/> is <see langword="null"/>.</exception>
+        Delegate? IJaxVmappable.Vmap(Delegate function) =>
+            JaxVmapping.Vmap(this, function, typeof(PendulumFunctional), new JaxRowFunctions<NDArray, NDArray, NDArray, NDArray, NDArray, PendulumParams>(
+                InitialCore, TransitionCore, ObservationCore, RewardCore, TerminalCore, StateInfoCore, TransitionInfoCore, TransitionKernel: null,
+                RefusesTwice: (kind, withParams) => kind == JaxFunction.Reward));
 
         /// <summary>
         ///     Gymnasium's class attribute <c>max_torque</c>, 2.0: the torque's clip in every program (a constant even when params

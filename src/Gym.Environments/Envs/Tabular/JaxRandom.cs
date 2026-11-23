@@ -15,13 +15,13 @@ namespace Gym.Environments.Envs.Tabular {
     /// <remarks>
     ///     <para>
     ///     A key is JAX's legacy key: two uint32 words, as <c>jax.random.PRNGKey</c> returns them in a uint32 <c>(2,)</c> array.
-    ///     Internally a key is the pair <c>(K1, K2)</c>; <see cref="ToArray"/> and <see cref="KeyData"/> convert at the API
+    ///     Internally a key is the pair <c>(K1, K2)</c>; <see cref="ToArray(ValueTuple{uint, uint})"/> (and its batch overload) and <see cref="KeyData"/> convert at the API
     ///     boundary (the envs' <c>rng</c>, the functional envs' <c>rng</c> arguments).
     ///     </para>
     ///     <para>
     ///     Footgun: the partitionable flag decides both the splits and the bits. JAX before 0.5 (or with the flag off) counts
     ///     <c>[0, 1, 2, 3]</c> through the hash and gives other keys and other cards; this class reproduces only JAX 0.12.1's
-    ///     default, the version the parity stack pins (DR-122). Nothing here is public: Gym.NET has no JAX API.
+    ///     default, the version the parity stack pins (DR-122). Nothing here is public: Gym.NET's JAX surface is the two transforms of <see cref="Jax"/>.
     ///     </para>
     ///     <para>
     ///     Reference: <see href="https://github.com/jax-ml/jax/blob/jax-v0.12.1/jax/_src/random/threefry2x32.py">jax/_src/random/threefry2x32.py</see>,
@@ -205,6 +205,22 @@ namespace Gym.Environments.Envs.Tabular {
         /// <param name="key">The key.</param>
         /// <returns>The array.</returns>
         internal static NDArray ToArray((uint K1, uint K2) key) => np.array(new[] { key.K1, key.K2 });
+
+        /// <summary>
+        ///     Keys as JAX's split returns them: a new uint32 <c>(n, 2)</c> array, one key per row, which a vmapped function maps
+        ///     over (one key per env).
+        /// </summary>
+        /// <param name="keys">The keys.</param>
+        /// <returns>The array, which the caller owns.</returns>
+        internal static NDArray ToArray((uint K1, uint K2)[] keys) {
+            var values = new uint[keys.Length, 2];
+            for (int i = 0; i < keys.Length; i++) {
+                values[i, 0] = keys[i].K1;
+                values[i, 1] = keys[i].K2;
+            }
+
+            return np.array(values);
+        }
 
         /// <summary>
         ///     Reads a key as <c>jax.random</c>'s functions check one (<c>_check_prng_key</c>, its key data's checks in their

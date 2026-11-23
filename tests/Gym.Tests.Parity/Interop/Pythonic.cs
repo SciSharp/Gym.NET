@@ -3115,6 +3115,18 @@ namespace Gym.Tests.Parity {
                             using PyObject function = f.GetAttr("terminal");
                             return function.Invoke(state, rng);
                         }
+
+                        /// <summary>
+                        ///     <c>f.transform(func)</c>: replaces each function with <c>func(function)</c> in Gymnasium's order, the
+                        ///     transformed <c>transition_info</c> stored as <c>step_info</c> (<c>jax.jit</c>, <c>jax.vmap</c>; DR-134).
+                        /// </summary>
+                        /// <param name="f">The functional env.</param>
+                        /// <param name="func">The transformation; stays owned by the caller.</param>
+                        /// <exception cref="PythonException">Thrown when the transformation raises.</exception>
+                        internal static void transform(PyObject f, PyObject func) {
+                            using PyObject function = f.GetAttr("transform");
+                            using PyObject result = function.Invoke(func);
+                        }
                     }
 
                     /// <summary>A tabular JAX env's attributes (on the unwrapped env): <c>FunctionalJaxEnv</c>'s state and key.</summary>
@@ -3277,6 +3289,40 @@ namespace Gym.Tests.Parity {
                         /// <exception cref="PythonException">Thrown when the function raises.</exception>
                         internal static PyObject terminal(PyObject f, PyObject state, PyObject rng, PyObject? @params = null) => Call(f, "terminal", @params, state, rng);
 
+                        /// <summary><c>f.state_info(state[, params=params])</c>: the state's info (an empty dict for the phys2d envs).</summary>
+                        /// <param name="f">The functional env.</param>
+                        /// <param name="state">The state; stays owned by the caller.</param>
+                        /// <param name="params">The params, or <see langword="null"/> to leave the keyword out; stays owned by the caller.</param>
+                        /// <returns>A new owned reference to the info.</returns>
+                        /// <exception cref="PythonException">Thrown when the function raises.</exception>
+                        internal static PyObject state_info(PyObject f, PyObject state, PyObject? @params = null) => Call(f, "state_info", @params, state);
+
+                        /// <summary>
+                        ///     <c>f.step_info(state, action, next_state[, params=params])</c>: the transformed <c>transition_info</c>, which
+                        ///     exists only after <c>transform</c>.
+                        /// </summary>
+                        /// <param name="f">The functional env.</param>
+                        /// <param name="state">The state before; stays owned by the caller.</param>
+                        /// <param name="action">The action; stays owned by the caller.</param>
+                        /// <param name="nextState">The state after; stays owned by the caller.</param>
+                        /// <param name="params">The params, or <see langword="null"/> to leave the keyword out; stays owned by the caller.</param>
+                        /// <returns>A new owned reference to the info.</returns>
+                        /// <exception cref="PythonException">Thrown when the function raises (<c>AttributeError</c> before a transform).</exception>
+                        internal static PyObject step_info(PyObject f, PyObject state, PyObject action, PyObject nextState, PyObject? @params = null) =>
+                            Call(f, "step_info", @params, state, action, nextState);
+
+                        /// <summary>
+                        ///     <c>f.transform(func)</c>: replaces each function with <c>func(function)</c> in Gymnasium's order, the
+                        ///     transformed <c>transition_info</c> stored as <c>step_info</c> (<c>jax.jit</c>, <c>jax.vmap</c>; DR-134).
+                        /// </summary>
+                        /// <param name="f">The functional env.</param>
+                        /// <param name="func">The transformation; stays owned by the caller.</param>
+                        /// <exception cref="PythonException">Thrown when the transformation raises.</exception>
+                        internal static void transform(PyObject f, PyObject func) {
+                            using PyObject function = f.GetAttr("transform");
+                            using PyObject result = function.Invoke(func);
+                        }
+
                         /// <summary><c>f.render_init(**kwargs)</c>: a new screen and clock (and, for Pendulum, no torque).</summary>
                         /// <param name="f">The functional env.</param>
                         /// <param name="kwargs">The keywords in Python spelling (<c>screen_width</c>, <c>screen_height</c>), or <see langword="null"/>.</param>
@@ -3331,6 +3377,15 @@ namespace Gym.Tests.Parity {
                         /// <param name="value">The key; stays owned by the caller (the env keeps its own reference).</param>
                         /// <exception cref="PythonException">Thrown when the assignment fails.</exception>
                         internal static void rng(PyObject env, PyObject value) => env.SetAttr("rng", value);
+
+                        /// <summary>
+                        ///     <c>env.func_env</c>: the functional env the vector env steps with, jitted and vmapped, so its functions take
+                        ///     batches (DR-134); a function assigned on it is what the env's next step calls.
+                        /// </summary>
+                        /// <param name="env">The vector env.</param>
+                        /// <returns>A new owned reference.</returns>
+                        /// <exception cref="PythonException">Thrown when the attribute is missing.</exception>
+                        internal static PyObject func_env(PyObject env) => env.GetAttr("func_env");
                     }
 
                     /// <summary>Builds a phys2d single env by class name with <c>render_mode</c> and more keywords.</summary>
@@ -3983,6 +4038,22 @@ namespace Gym.Tests.Parity {
                     return value.IsTrue();
                 }
             }
+
+            /// <summary>
+            ///     <c>jax.jit</c>, the function itself: what <c>FuncEnv.transform(jax.jit)</c> applies to each of a functional env's
+            ///     functions (DR-134).
+            /// </summary>
+            /// <returns>A new owned reference to the function.</returns>
+            /// <exception cref="PythonException">Thrown when the import or lookup fails.</exception>
+            internal static PyObject jit() => PythonRuntime.Import("jax").GetAttr("jit");
+
+            /// <summary>
+            ///     <c>jax.vmap</c>, the function itself: what <c>FuncEnv.transform(jax.vmap)</c> applies to each of a functional env's
+            ///     functions, mapping every positional argument over its leading axis (DR-134).
+            /// </summary>
+            /// <returns>A new owned reference to the function.</returns>
+            /// <exception cref="PythonException">Thrown when the import or lookup fails.</exception>
+            internal static PyObject vmap() => PythonRuntime.Import("jax").GetAttr("vmap");
 
             /// <summary><c>jax.numpy</c>: the conversion the module functions' eager calls need (a NumPy hand has no <c>.at</c>).</summary>
             internal static class numpy {

@@ -14,23 +14,25 @@ using NumSharp;
 namespace Gym.Environments.Envs.Phys2d {
     /// <summary>
     ///     The vector entry point of phys2d/Pendulum-v0 (Gymnasium's <c>PendulumJaxVectorEnv</c>): <c>num_envs</c> jax pendulums
-    ///     stepped as one vmapped XLA program, each with its own key, autoreset at the next step. Byte for byte what
-    ///     Gymnasium's vector env returns on JAX 0.12.1 (DR-125, DR-126).
+    ///     stepped through the vmapped functional env, each with its own key, autoreset at the next step. Byte for byte what
+    ///     Gymnasium's vector env returns on JAX 0.12.1 (DR-125, DR-126, DR-134).
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///     The env is <see cref="PendulumFunctional"/> driven by Gymnasium's <c>FunctionalJaxVectorEnv</c>, whose lines are
-    ///     inlined here as in <see cref="CartPoleJaxVectorEnv"/>: a key per env at every reset, the counters, the key splits,
-    ///     the vmapped transition, rewards and terminal flags (never true), truncation after <c>max_episode_steps</c> (200 by
-    ///     default and from <c>make_vec</c>; 0 never truncates), and the <c>NEXT_STEP</c> autoreset with Gymnasium's quirks: on a
-    ///     step where any pendulum resets, every pendulum's next state is its state before the step; a reset keeps the pending
-    ///     autoresets. Unlike CartPole's, the vmapped program fuses every element alike (measured over batch sizes 1 to 40 and
-    ///     larger), so no element is computed differently.
+    ///     The env is <see cref="PendulumFunctional"/> transformed with <see cref="Jax.Jit"/> then <see cref="Jax.Vmap"/>, as
+    ///     Gymnasium's class and its <c>FunctionalJaxVectorEnv</c> transform theirs, so <see cref="FuncEnv"/> takes batches; the
+    ///     lines of <c>FunctionalJaxVectorEnv</c> are inlined here and call it as Gymnasium's do: a key per env at every reset,
+    ///     the counters, the key splits, the batched transition, rewards and terminal flags (never true), truncation after
+    ///     <c>max_episode_steps</c> (200 by default and from <c>make_vec</c>; 0 never truncates), and the <c>NEXT_STEP</c> autoreset
+    ///     with Gymnasium's quirks: on a step where any pendulum resets, every pendulum's next state is its state before the step;
+    ///     a reset keeps the pending autoresets. Replacing a function on <see cref="FuncEnv"/> changes the steps, as in Gymnasium.
     ///     </para>
     ///     <para>
-    ///     Actions are a float32 <c>(num_envs, 1)</c> array (each row's first entry is the torque, clipped to [-2, 2]);
-    ///     rewards are float64 arrays of Gymnasium's float32 values. The metadata has no <c>autoreset_mode</c>, as Gymnasium's
-    ///     class has none. <c>render()</c> raises, as Gymnasium's does. Not thread-safe.
+    ///     Actions are a <c>(num_envs, 1)</c> array (each row's first entry is the torque, clipped to [-2, 2]); a batch the vmap
+    ///     cannot map raises <c>ValueError</c> with Gym.NET's own text (DR-136), and each row's action is read as the single env
+    ///     reads one (a <c>(num_envs,)</c> array's 0-d rows raise JAX's <c>IndexError</c>). Rewards are float64 arrays of
+    ///     Gymnasium's float32 values. The metadata has no <c>autoreset_mode</c>, as Gymnasium's class has none, so
+    ///     <c>make_vec</c> warns. <c>render()</c> raises, as Gymnasium's does. Not thread-safe.
     ///     </para>
     ///     <para>Reference: <see href="https://github.com/Farama-Foundation/Gymnasium/blob/8ba8c3a63bb4e000b7f33923f43d292acac07be1/gymnasium/envs/phys2d/pendulum.py#L264">gymnasium/envs/phys2d/pendulum.py</see>, <see href="https://github.com/Farama-Foundation/Gymnasium/blob/8ba8c3a63bb4e000b7f33923f43d292acac07be1/gymnasium/envs/functional_jax_env.py#L103">gymnasium/envs/functional_jax_env.py</see>.</para>
     /// </remarks>
@@ -39,8 +41,8 @@ namespace Gym.Environments.Envs.Phys2d {
         /// <summary>The key, JAX's legacy uint32 <c>(2,)</c> array, or whatever was assigned (checked at the next split); owned and detached.</summary>
         private NDArray _rng;
 
-        /// <summary>The pendulums' states, <c>num_envs</c> rows of <c>[theta, theta_dot]</c>; <see langword="null"/> before the first reset.</summary>
-        private float[][]? _state;
+        /// <summary>The pendulums' states, a <c>(num_envs, 2)</c> array as the batched functions return it (or as assigned); owned and detached; <see langword="null"/> before the first reset.</summary>
+        private NDArray? _state;
 
         /// <summary>Each pendulum's steps in its episode (Gymnasium's int32 <c>steps</c>).</summary>
         private int[] _steps;
@@ -49,8 +51,8 @@ namespace Gym.Environments.Envs.Phys2d {
         private bool[] _prevDone;
 
         /// <summary>
-        ///     Builds the pendulums: the functional env from <paramref name="options"/>, jitted then vmapped, its spaces batched,
-        ///     the render state when rendering <c>rgb_array</c>, and a key from a fresh entropy-seeded generator's uint32.
+        ///     Builds the pendulums: the functional env from <paramref name="options"/>, jitted, its spaces batched, the render
+        ///     state when rendering <c>rgb_array</c>, a key from a fresh entropy-seeded generator's uint32, and last the vmap.
         /// </summary>
         /// <param name="numEnvs">Gymnasium's <c>num_envs</c>: the number of pendulums.</param>
         /// <param name="renderMode">Gymnasium's <c>render_mode</c>: <see langword="null"/> or <c>"rgb_array"</c> (whose render raises, as Gymnasium's does).</param>
@@ -63,7 +65,7 @@ namespace Gym.Environments.Envs.Phys2d {
             if (numEnvs < 0)
                 throw new ArgumentOutOfRangeException(nameof(numEnvs), numEnvs, "num_envs cannot be negative.");
             var funcEnv = new PendulumFunctional(options);
-            funcEnv.Transform(JaxJit.Instance);
+            funcEnv.Transform(Jax.Jit);
             FuncEnv = funcEnv;
             NumEnvs = numEnvs;
             SingleObservationSpace = funcEnv.ObservationSpace!;
@@ -80,6 +82,8 @@ namespace Gym.Environments.Envs.Phys2d {
             (Generator generator, _) = Seeding.NpRandom();
             using NDArray drawn = generator.integers(0, 4294967295L, dtype: np.uint32);
             _rng = Detached(JaxRandom.ToArray(JaxRandom.PrngKey(drawn.GetAtIndex<uint>(0))));
+            // FunctionalJaxVectorEnv.__init__'s last line: self.func_env.transform(jax.vmap).
+            funcEnv.Transform(Jax.Vmap);
         }
 
         /// <summary>
@@ -106,7 +110,10 @@ namespace Gym.Environments.Envs.Phys2d {
             ["jax"] = true,
         };
 
-        /// <summary>Gymnasium's <c>func_env</c>: the functional env the pendulums step with; its spaces are the env's single spaces.</summary>
+        /// <summary>
+        ///     Gymnasium's <c>func_env</c>: the functional env the pendulums step with, jitted and vmapped, so its functions take
+        ///     batches (a <c>(n, 2)</c> state, <c>(n, 1)</c> actions, <c>(n, 2)</c> keys); its spaces are the env's single spaces.
+        /// </summary>
         [NDBorrowed]
         public PendulumFunctional FuncEnv { get; }
 
@@ -128,25 +135,13 @@ namespace Gym.Environments.Envs.Phys2d {
         }
 
         /// <summary>
-        ///     Gymnasium's <c>state</c>: the pendulums as a new float32 <c>(num_envs, 2)</c> array (each read a copy the caller owns),
-        ///     or <see langword="null"/> before the first reset; assigning one injects it (copied; its rows are the pendulums).
+        ///     Gymnasium's <c>state</c>: the pendulums, a float32 <c>(num_envs, 2)</c> array as the batched functions return it
+        ///     (each read a copy the caller owns), or <see langword="null"/> before the first reset; an assigned array is kept as
+        ///     given (copied), as Python's attribute keeps it, and the batched functions read it as jit converts it.
         /// </summary>
-        /// <exception cref="ValueError">Thrown when assigning an array that is not <c>(num_envs, 2)</c>.</exception>
         public NDArray? State {
-            get => _state is null ? null : ToArray(_state);
-            set {
-                if (value is null) {
-                    _state = null;
-                    return;
-                }
-
-                if (value.ndim != 2 || value.shape[0] != NumEnvs || value.shape[1] != 2)
-                    throw new ValueError($"PendulumJaxVectorEnv's state has shape ({NumEnvs}, 2), not {PyBuiltins.Repr(value.shape.Select(d => (object?)d).ToArray())}");
-                // A C-order float32 copy, a float64 state rounded as jit's x32 conversion rounds it; every value flushed.
-                using NDArray copy = value.astype(np.float32);
-                float[] flat = copy.ToArray<float>();
-                _state = Enumerable.Range(0, NumEnvs).Select(i => new[] { XlaMath.F(flat[2 * i]), XlaMath.F(flat[2 * i + 1]) }).ToArray();
-            }
+            get => _state?.copy();
+            set => ReplaceState(value?.copy());
         }
 
         /// <summary>Gymnasium's <c>steps</c>: each pendulum's steps in its episode, a new int32 array.</summary>
@@ -157,12 +152,12 @@ namespace Gym.Environments.Envs.Phys2d {
 
         /// <summary>
         ///     Resets every pendulum: reseeds the generator when a seed is given and makes the key <c>PRNGKey(seed)</c>, splits it,
-        ///     splits the first half into one key per pendulum, and draws each initial state with its key; the counters go to zero,
-        ///     the pending autoresets stay.
+        ///     splits the first half into one key per pendulum, and draws the initial states with the batched <c>initial</c>; the
+        ///     counters go to zero, the pending autoresets stay.
         /// </summary>
         /// <param name="seed">The seed, or <see langword="null"/> to go on from the current key.</param>
         /// <param name="options">Ignored, as in Gymnasium.</param>
-        /// <returns>The float32 <c>(num_envs, 3)</c> observations (a new array) and an empty info.</returns>
+        /// <returns>The float32 <c>(num_envs, 3)</c> observations (a new array) and the batched <c>state_info</c> (empty).</returns>
         /// <exception cref="Error">Thrown for a negative seed, with Gymnasium's message.</exception>
         /// <exception cref="OverflowError">Thrown for a seed from 2^63 (<c>int too big to convert</c>).</exception>
         /// <exception cref="TypeError">Thrown when an assigned key is not a valid key, with JAX's text.</exception>
@@ -174,15 +169,19 @@ namespace Gym.Environments.Envs.Phys2d {
 
             (uint, uint)[] keys = JaxRandom.Split(JaxRandom.KeyData(_rng));
             SetKey(keys[1]);
-            (uint, uint)[] envKeys = JaxRandom.Split(keys[0], NumEnvs);
-            _state = envKeys.Select(key => PendulumFunctional.InitialState(key, null)).ToArray();
+            using NDArray envKeys = JaxRandom.ToArray(JaxRandom.Split(keys[0], NumEnvs));
+            NDArray state = FuncEnv.Initial(envKeys);
+            ReplaceState(state);
+            NDArray observations = FuncEnv.Observation(state, envKeys);
+            Info info = FuncEnv.StateInfo(state);
             _steps = new int[NumEnvs];
-            return new VectorResetResult<NDArray>(Observations(_state), new Info());
+            return new VectorResetResult<NDArray>(observations, info);
         }
 
         /// <summary>
-        ///     Steps every pendulum with its torque, as Gymnasium's vector step does: the counters, a split, the vmapped transition,
-        ///     rewards, terminal flags and truncations, then the pendulums that ended at the previous step reset with new keys.
+        ///     Steps every pendulum with its torque, as Gymnasium's vector step does: the counters, a split, the batched
+        ///     transition, rewards and terminal flags, the truncations, the (unbatched) <c>transition_info</c>, then the pendulums
+        ///     that ended at the previous step reset with new keys, and the observations with keys split and dropped.
         /// </summary>
         /// <param name="actions">A <c>(num_envs, 1)</c> array of torques (a row's first entry, clipped to [-2, 2]; DR-123).</param>
         /// <returns>
@@ -190,50 +189,62 @@ namespace Gym.Environments.Envs.Phys2d {
         ///     an empty info; new arrays the caller owns.
         /// </returns>
         /// <exception cref="AttributeError">Thrown before the first reset (<c>'PendulumJaxVectorEnv' object has no attribute 'state'</c>), after the counters and the key moved.</exception>
-        /// <exception cref="ValueError">Thrown for <see langword="null"/> or complex actions (<c>clip</c>'s texts), or actions that are not one row per pendulum.</exception>
+        /// <exception cref="ValueError">Thrown for a batch the vmap cannot map (Gym.NET's text, DR-136), and for <see langword="null"/> or complex actions (<c>clip</c>'s texts).</exception>
         /// <exception cref="IndexError">Thrown for a <c>(num_envs,)</c> array, whose rows are 0-d, or empty rows, with JAX's texts.</exception>
         /// <remarks>Reference: <see href="https://github.com/Farama-Foundation/Gymnasium/blob/8ba8c3a63bb4e000b7f33923f43d292acac07be1/gymnasium/envs/functional_jax_env.py#L173">gymnasium/envs/functional_jax_env.py</see>.</remarks>
         public override VectorStepResult<NDArray> Step(NDArray actions) {
             int n = NumEnvs;
+            // self.steps += 1 comes first, so a step that then fails has still counted.
             for (int i = 0; i < n; i++)
                 _steps[i] = unchecked(_steps[i] + 1);
             (uint, uint)[] keys = JaxRandom.Split(JaxRandom.KeyData(_rng));
             SetKey(keys[1]);
-            float[][] state = _state ?? throw new AttributeError("'PendulumJaxVectorEnv' object has no attribute 'state'");
-            (float[] torques, bool half) = Torques(actions, n);
+            using NDArray envKeys = JaxRandom.ToArray(JaxRandom.Split(keys[0], n));
+            NDArray state = _state ?? throw new AttributeError("'PendulumJaxVectorEnv' object has no attribute 'state'");
 
-            var next = new float[n][];
-            var rewards = new double[n];
-            var terminated = new bool[n];
-            var truncated = new bool[n];
-            for (int i = 0; i < n; i++) {
-                (float theta, float thetaDot) = PendulumFunctional.Step(state[i][0], state[i][1], torques[i], half, null, FuncEnv.MaxTorque);
-                next[i] = new[] { theta, thetaDot };
-                rewards[i] = PendulumFunctional.RewardOf(state[i][0], state[i][1], torques[i], half, FuncEnv.MaxTorque);
-                truncated[i] = TimeLimit > 0 && _steps[i] >= TimeLimit;
-            }
-
-            if (_prevDone.Any(done => done)) {
-                int[] toReset = Enumerable.Range(0, n).Where(i => _prevDone[i]).ToArray();
-                (uint, uint)[] resetKeys = JaxRandom.Split(JaxRandom.KeyData(_rng));
-                SetKey(resetKeys[1]);
-                (uint, uint)[] envKeys = JaxRandom.Split(resetKeys[0], toReset.Length);
-                // next_state = self.state.at[to_reset].set(new_initials): built from the state before the step.
-                next = state.Select(row => (float[])row.Clone()).ToArray();
-                for (int j = 0; j < toReset.Length; j++) {
-                    next[toReset[j]] = PendulumFunctional.InitialState(envKeys[j], null);
-                    _steps[toReset[j]] = 0;
-                    terminated[toReset[j]] = false;
-                    truncated[toReset[j]] = false;
+            NDArray next = FuncEnv.Transition(state, actions, envKeys);
+            try {
+                using NDArray reward = FuncEnv.Reward(state, actions, next, envKeys);
+                using NDArray terminal = FuncEnv.Terminal(next, envKeys);
+                bool[] terminated = terminal.ToArray<bool>();
+                bool[] truncated = new bool[terminated.Length];
+                if (TimeLimit > 0) {
+                    for (int i = 0; i < n; i++)
+                        truncated[i] = _steps[i] >= TimeLimit;
                 }
-            }
 
-            for (int i = 0; i < n; i++)
-                _prevDone[i] = terminated[i] || truncated[i];
-            // rng = jrng.split(self.rng, self.num_envs) for the observation: checked, not kept.
-            JaxRandom.Split(JaxRandom.KeyData(_rng), n);
-            _state = next;
-            return new VectorStepResult<NDArray>(Observations(next), np.array(rewards), np.array(terminated), np.array(truncated), new Info());
+                // transition_info, not the vmapped step_info: Gymnasium's line, and the base function returns {} for any batch.
+                Info info = FuncEnv.TransitionInfo(state, actions, next);
+                if (_prevDone.Any(done => done)) {
+                    int[] toReset = Enumerable.Range(0, n).Where(i => _prevDone[i]).ToArray();
+                    (uint, uint)[] resetKeys = JaxRandom.Split(JaxRandom.KeyData(_rng));
+                    SetKey(resetKeys[1]);
+                    using NDArray resetEnvKeys = JaxRandom.ToArray(JaxRandom.Split(resetKeys[0], toReset.Length));
+                    using NDArray initials = FuncEnv.Initial(resetEnvKeys);
+                    // next_state = self.state.at[to_reset].set(new_initials): built from the state before the step.
+                    NDArray rebuilt = JaxBatch.AtSet(state, toReset, initials);
+                    next.Dispose();
+                    next = rebuilt;
+                    foreach (int i in toReset) {
+                        _steps[i] = 0;
+                        terminated[i] = false;
+                        truncated[i] = false;
+                    }
+                }
+
+                for (int i = 0; i < n; i++)
+                    _prevDone[i] = terminated[i] || truncated[i];
+                // rng = jrng.split(self.rng, self.num_envs) for the observation: split, not kept.
+                using NDArray observationKeys = JaxRandom.ToArray(JaxRandom.Split(JaxRandom.KeyData(_rng), n));
+                NDArray observations = FuncEnv.Observation(next, observationKeys);
+                ReplaceState(next);
+                return new VectorStepResult<NDArray>(observations, reward.astype(np.float64), np.array(terminated), np.array(truncated), info);
+            } catch {
+                // The next state never became the env's: it is this step's to release.
+                if (!ReferenceEquals(next, _state))
+                    next.Dispose();
+                throw;
+            }
         }
 
         /// <summary>
@@ -263,12 +274,15 @@ namespace Gym.Environments.Envs.Phys2d {
             }
         }
 
-        /// <summary>Releases the key along with the base's resources.</summary>
+        /// <summary>Releases the key and the state along with the base's resources.</summary>
         /// <param name="disposing"><see langword="true"/> from <c>Dispose()</c>.</param>
         protected override void Dispose(bool disposing) {
             base.Dispose(disposing);
-            if (disposing)
-                _rng.Dispose();
+            if (!disposing)
+                return;
+            _rng.Dispose();
+            _state?.Dispose();
+            _state = null;
         }
 
         /// <summary>The untyped step's conversion: an array as given, a .NET array as NumPy's array of it (one row per pendulum).</summary>
@@ -281,57 +295,13 @@ namespace Gym.Environments.Envs.Phys2d {
             _ => NDArray.Scalar(Convert.ToDouble(actions, System.Globalization.CultureInfo.InvariantCulture)),
         };
 
-        /// <summary>Each pendulum's torque, the first entry of its row, and whether the torques are float16.</summary>
-        /// <param name="actions">The actions.</param>
-        /// <param name="n">The number of pendulums.</param>
-        /// <returns>The torques before the clip and the float16 flag.</returns>
-        /// <exception cref="ValueError">Thrown for <see langword="null"/>, complex actions, or actions that are not one row per pendulum.</exception>
-        /// <exception cref="IndexError">Thrown for a <c>(num_envs,)</c> array or empty rows, with JAX's texts.</exception>
-        private static (float[] Torques, bool Half) Torques(NDArray? actions, int n) {
-            if (actions is null)
-                throw new ValueError("No input was provided to the clip function.");
-            JaxArray a = JaxArray.FromNDArray(actions, "action");
-            if (a.DType == JaxDType.Complex64)
-                throw new ValueError("Clip received a complex value either through the input or the min/max keywords. Complex values have no ordering and cannot be clipped. Please convert to a real value or array by taking the real or imaginary components via jax.numpy.real/imag respectively.");
-            // vmap hands each pendulum its row, so the functional env's [0] meets a 0-d row or an empty one as JAX reports them.
-            if (a.NDim == 1 && a.Shape[0] == n)
-                throw new IndexError("Too many indices: array is 0-dimensional, but 1 were indexed");
-            if (a.NDim != 2 || a.Shape[0] != n)
-                throw new ValueError($"PendulumJaxVectorEnv's actions are one row of torques per pendulum, ({n}, 1), not {JaxArray.PyShape(a.Shape)}");
-            if (a.Shape[1] == 0)
-                throw new IndexError("index is out of bounds for axis 0 with size 0");
-            int width = (int)a.Shape[1];
-            var torques = new float[n];
-            for (int i = 0; i < n; i++)
-                torques[i] = XlaMath.F((float)a.Real[i * width]);
-            return (torques, a.DType == JaxDType.Float16);
-        }
-
-        /// <summary>The observations of the pendulums: a new float32 <c>(num_envs, 3)</c> array of <c>[cos(theta), sin(theta), theta_dot]</c>.</summary>
-        /// <param name="rows">The pendulums.</param>
-        /// <returns>The array.</returns>
-        private static NDArray Observations(float[][] rows) {
-            var values = new float[rows.Length, 3];
-            for (int i = 0; i < rows.Length; i++) {
-                values[i, 0] = XlaMath.Cos(rows[i][0]);
-                values[i, 1] = XlaMath.Sin(rows[i][0]);
-                values[i, 2] = rows[i][1];
-            }
-
-            return np.array(values);
-        }
-
-        /// <summary>The pendulums as a new float32 <c>(num_envs, 2)</c> array.</summary>
-        /// <param name="rows">The pendulums.</param>
-        /// <returns>The array.</returns>
-        private static NDArray ToArray(float[][] rows) {
-            var values = new float[rows.Length, 2];
-            for (int i = 0; i < rows.Length; i++) {
-                values[i, 0] = rows[i][0];
-                values[i, 1] = rows[i][1];
-            }
-
-            return np.array(values);
+        /// <summary>Makes <paramref name="state"/> the env's state, detached (DR-96), and releases the state it replaces, which only the env held.</summary>
+        /// <param name="state">A new array, which the env takes over, or <see langword="null"/>.</param>
+        private void ReplaceState(NDArray? state) {
+            NDArray? previous = _state;
+            _state = state is null ? null : Detached(state);
+            if (!ReferenceEquals(previous, state))
+                previous?.Dispose();
         }
 
         /// <summary>Stores a key as the next one to split, a new array detached from any NumSharp scope (DR-96).</summary>

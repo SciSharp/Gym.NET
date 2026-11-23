@@ -96,9 +96,23 @@ namespace Gym.Environments.Envs.Tabular {
     ///     </para>
     ///     <para>Reference: <see href="https://github.com/Farama-Foundation/Gymnasium/blob/8ba8c3a63bb4e000b7f33923f43d292acac07be1/gymnasium/envs/tabular/blackjack.py#L173">gymnasium/envs/tabular/blackjack.py</see>.</para>
     /// </remarks>
-    public class BlackjackFunctional : FuncEnv<BlackjackState, NDArray, NDArray, NDArray, NDArray, (Surface Screen, string DealerTopCardValueStr, string DealerTopCardSuit)?, BlackJackParams> {
+    public class BlackjackFunctional : FuncEnv<BlackjackState, NDArray, NDArray, NDArray, NDArray, (Surface Screen, string DealerTopCardValueStr, string DealerTopCardSuit)?, BlackJackParams>,
+        IJaxVmappable {
         /// <summary>The slots of a hand <c>initial</c> makes, Gymnasium's <c>jnp.zeros(21)</c>.</summary>
         private const int HandSlots = 21;
+
+        /// <summary>
+        ///     The batched form of one of the env's functions for <see cref="Jax.Vmap"/> (DR-134): every function row by row, the
+        ///     state's five arrays each mapped over the leading axes and each row drawing with its own key, which is XLA's vmapped
+        ///     program for Blackjack (measured equal on JAX 0.12.1, 300 rows over 30 steps). Params apply to every row as this
+        ///     env's functions apply them (DR-135; Gymnasium's jitted and vmapped <c>reward</c> refuse traced params).
+        /// </summary>
+        /// <param name="function">The function in one of the env's slots.</param>
+        /// <returns>The batched function, or <see langword="null"/> when <paramref name="function"/> is not the env's.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when <paramref name="function"/> is <see langword="null"/>.</exception>
+        Delegate? IJaxVmappable.Vmap(Delegate function) =>
+            JaxVmapping.Vmap(this, function, typeof(BlackjackFunctional), new JaxRowFunctions<BlackjackState, NDArray, NDArray, NDArray, NDArray, BlackJackParams>(
+                InitialCore, TransitionCore, ObservationCore, RewardCore, TerminalCore, StateInfoCore, TransitionInfoCore, TransitionKernel: null));
 
         /// <summary>The module's <c>deck</c>'s values, which <c>choice</c> draws from.</summary>
         private static readonly int[] DeckValues = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 10, 10 };

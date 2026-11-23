@@ -1,5 +1,7 @@
 #nullable enable
+using System.Linq;
 using System.Runtime.CompilerServices;
+using Gym.Environments.Envs;
 using Gym.Environments.Envs.Tabular;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using NumSharp;
@@ -8,12 +10,13 @@ namespace Gym.Tests.Gymnasium.Functional {
     /// <summary>
     ///     Gymnasium's tests of the JAX CliffWalking functional env (<c>tests/functional/test_jax_cliffwalking.py</c>), against
     ///     <see cref="CliffWalkingFunctional"/> (DR-121): ten steps of seeded sampled <c>(1,)</c> actions with keys split as the
-    ///     tests split them, the state's and the observation's dtypes, and the reward and flag converting to Python scalars.
+    ///     tests split them, the state's and the observation's dtypes, and the reward and flag converting to Python scalars;
+    ///     and ten steps of ten envs at once through the vmapped functions (DR-134).
     /// </summary>
     /// <remarks>
-    ///     The file's vmap test (named <c>test_vmap_BlackJack</c> there too) has no counterpart: <c>jax.vmap</c> batches the
-    ///     functions over a leading axis of states and keys, and Gym.NET's functional envs take one state. The jit test
-    ///     transforms with <see cref="JaxJit"/>, the identity standing for <c>jax.jit</c>.
+    ///     The jit and vmap tests transform with <see cref="Jax.Jit"/> and <see cref="Jax.Vmap"/>, as Gymnasium's transform with
+    ///     <c>jax.jit</c> and <c>jax.vmap</c>; <see cref="Jax.Jit"/> is the identity. The file's vmap test is named
+    ///     <c>test_vmap_BlackJack</c> there too; its mirror here is named for CliffWalking.
     ///     Reference: <see href="https://github.com/Farama-Foundation/Gymnasium/blob/8ba8c3a63bb4e000b7f33923f43d292acac07be1/tests/functional/test_jax_cliffwalking.py">tests/functional/test_jax_cliffwalking.py</see>.
     /// </remarks>
     [TestClass]
@@ -24,16 +27,69 @@ namespace Gym.Tests.Gymnasium.Functional {
         public void TestNormalCliffWalkingFunctional() => Run(jit: false);
 
         /// <summary>Tests the Jax CliffWalkingFunctional env, but in a jitted context.</summary>
-        /// <remarks>Reference: <see href="https://github.com/Farama-Foundation/Gymnasium/blob/8ba8c3a63bb4e000b7f33923f43d292acac07be1/tests/functional/test_jax_cliffwalking.py#L50">tests/functional/test_jax_cliffwalking.py (test_jit_CliffWalkingFunctional)</see>.</remarks>
+        /// <remarks>Reference: <see href="https://github.com/Farama-Foundation/Gymnasium/blob/8ba8c3a63bb4e000b7f33923f43d292acac07be1/tests/functional/test_jax_cliffwalking.py#L52">tests/functional/test_jax_cliffwalking.py (test_jit_CliffWalkingFunctional)</see>.</remarks>
         [TestMethod]
         public void TestJitCliffWalkingFunctional() => Run(jit: true);
 
+        /// <summary>
+        ///     Tests the Jax CliffWalking env with vmap: ten envs from ten of <c>split(PRNGKey(0), 11)</c>'s keys (the first kept
+        ///     as the entropy source, split again into eleven at every step), ten steps of ten sampled <c>(1,)</c> actions, the
+        ///     batched rewards float32 and flags bool, one per env, and the first three envs' observations int32.
+        /// </summary>
+        /// <remarks>Reference: <see href="https://github.com/Farama-Foundation/Gymnasium/blob/8ba8c3a63bb4e000b7f33923f43d292acac07be1/tests/functional/test_jax_cliffwalking.py#L91">tests/functional/test_jax_cliffwalking.py (test_vmap_BlackJack)</see>.</remarks>
+        [TestMethod]
+        public void TestVmapCliffWalking() {
+            const int numEnvs = 10;
+            var env = new CliffWalkingFunctional();
+            // rng, *split_rng = jrng.split(jrng.PRNGKey(0), num_envs + 1): one key kept, ten for the envs.
+            (uint, uint)[] split = JaxRandom.Split(JaxRandom.PrngKey(0), numEnvs + 1);
+            (uint, uint) rng = split[0];
+            NDArray splitRng = JaxRandom.ToArray(split[1..]);
+            env.Transform(Jax.Vmap);
+            env.Transform(Jax.Jit);
+            CliffWalkingState state = env.Initial(splitRng);
+            env.ActionSpace!.Seed(0);
+
+            try {
+                for (int i = 0; i < 10; i++) {
+                    using NDArray obs = env.Observation(state, splitRng);
+                    NDArray[] samples = Enumerable.Range(0, numEnvs).Select(_ => (NDArray)env.ActionSpace.Sample()!).ToArray();
+                    using NDArray action = np.stack(samples);
+                    foreach (NDArray sample in samples)
+                        sample.Dispose();
+                    split = JaxRandom.Split(rng, numEnvs + 1);
+                    rng = split[0];
+                    splitRng.Dispose();
+                    splitRng = JaxRandom.ToArray(split[1..]);
+                    CliffWalkingState nextState = env.Transition(state, action, splitRng);
+                    using NDArray terminal = env.Terminal(nextState, splitRng);
+                    using NDArray reward = env.Reward(state, action, nextState, splitRng);
+
+                    Assert.AreEqual(((ITuple)state).Length, ((ITuple)nextState).Length);
+                    CollectionAssert.AreEqual(new long[] { numEnvs }, reward.shape);
+                    Assert.AreEqual(NPTypeCode.Single, reward.typecode);
+                    CollectionAssert.AreEqual(new long[] { numEnvs }, terminal.shape);
+                    Assert.AreEqual(NPTypeCode.Boolean, terminal.typecode);
+                    for (int env0 = 0; env0 < 3; env0++) {
+                        using NDArray row = obs[env0];
+                        Assert.AreEqual(NPTypeCode.Int32, row.typecode);
+                    }
+
+                    state.Dispose();
+                    state = nextState;
+                }
+            } finally {
+                state.Dispose();
+                splitRng.Dispose();
+            }
+        }
+
         /// <summary>The two tests' body (both observe with the outer key, as Gymnasium's two do).</summary>
-        /// <param name="jit">Whether to transform the env first (the identity standing for <c>jax.jit</c>).</param>
+        /// <param name="jit">Whether to transform the env first with <see cref="Jax.Jit"/> (Gymnasium's <c>jax.jit</c>).</param>
         private static void Run(bool jit) {
             var env = new CliffWalkingFunctional();
             if (jit)
-                env.Transform(JaxJit.Instance);
+                env.Transform(Jax.Jit);
             (uint, uint)[] split = JaxRandom.Split(JaxRandom.PrngKey(0));
             (uint, uint) splitRng = split[0], rng = split[1];
             CliffWalkingState state = Keyed(splitRng, key => env.Initial(key));

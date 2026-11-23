@@ -14,17 +14,20 @@ using NumSharp;
 namespace Gym.Environments.Envs.Phys2d {
     /// <summary>
     ///     The vector entry point of phys2d/CartPole-v0 and -v1 (Gymnasium's <c>CartPoleJaxVectorEnv</c>): <c>num_envs</c> jax
-    ///     CartPoles stepped as one vmapped XLA program, each with its own key, autoreset at the next step. Byte for byte what
-    ///     Gymnasium's vector env returns on JAX 0.12.1 on the reference CPU (DR-125, DR-126, DR-127).
+    ///     CartPoles stepped through the vmapped functional env, each with its own key, autoreset at the next step. Byte for
+    ///     byte what Gymnasium's vector env returns on JAX 0.12.1 on the reference CPU (DR-125, DR-126, DR-127, DR-134).
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///     The env is <see cref="CartPoleFunctional"/> driven by Gymnasium's <c>FunctionalJaxVectorEnv</c>, whose lines are
-    ///     inlined here: a key from an entropy-drawn uint32 when built, <c>PRNGKey(seed)</c> at a seeded reset; each reset splits
-    ///     the key and gives every env a key of its own (<c>split(rng, num_envs)</c>); each step counts the steps, splits the key,
-    ///     steps every cart, and when carts ended at the previous step (<c>NEXT_STEP</c>), splits again and draws their new
-    ///     states. Episodes end at the pole's fall or the cart's exit, and are truncated after <c>max_episode_steps</c> (200 by
-    ///     default; <c>make_vec</c> passes the spec's, 500 for v1; 0 never truncates).
+    ///     The env is <see cref="CartPoleFunctional"/> transformed with <see cref="Jax.Jit"/> then <see cref="Jax.Vmap"/>, as
+    ///     Gymnasium's class and its <c>FunctionalJaxVectorEnv</c> transform theirs, so <see cref="FuncEnv"/> takes batches. The
+    ///     lines of <c>FunctionalJaxVectorEnv</c> are inlined here and call it as Gymnasium's do: a key from an entropy-drawn
+    ///     uint32 when built, <c>PRNGKey(seed)</c> at a seeded reset; each reset splits the key and gives every env a key of its
+    ///     own (<c>split(rng, num_envs)</c>) for the batched <c>initial</c>; each step counts the steps, splits the key, calls the
+    ///     batched transition, reward and terminal, and when carts ended at the previous step (<c>NEXT_STEP</c>), splits again
+    ///     and draws their new states. Episodes end at the pole's fall or the cart's exit, and are truncated after
+    ///     <c>max_episode_steps</c> (200 by default; <c>make_vec</c> passes the spec's, 500 for v1; 0 never truncates). Replacing
+    ///     a function on <see cref="FuncEnv"/> changes the steps, as in Gymnasium.
     ///     </para>
     ///     <para>
     ///     Gymnasium's quirks are kept: on a step where any cart resets, every cart's next state is its state before the step
@@ -34,8 +37,9 @@ namespace Gym.Environments.Envs.Phys2d {
     ///     </para>
     ///     <para>
     ///     Footgun (DR-127): XLA vectorizes the step over the batch and computes the last value (the last cart's
-    ///     <c>theta_dot</c>) in its loop's scalar remainder, which fuses <c>thetaacc</c>'s numerator the other way round; this
-    ///     env does the same, except for batches of 9 to 15, as measured on the reference CPU (AVX2 and FMA, no AVX-512).
+    ///     <c>theta_dot</c>) in its loop's scalar remainder, which fuses <c>thetaacc</c>'s numerator the other way round; the
+    ///     batched transition does the same (<see cref="CartPoleFunctional.VmappedTransition"/>), except for batches of 9 to 15,
+    ///     as measured on the reference CPU (AVX2 and FMA, no AVX-512).
     ///     Gymnasium on another CPU can place the remainder elsewhere. A batch of complex actions computes each sign's real part
     ///     as XLA's complex64 does (DR-132), but XLA compiles that program's loop differently: on the reference CPU its
     ///     remainder falls as the real program's for batches of 1 to 5 and 9 to 15, and from 17 on when the batch size modulo 8
@@ -52,8 +56,8 @@ namespace Gym.Environments.Envs.Phys2d {
         /// <summary>The key, JAX's legacy uint32 <c>(2,)</c> array, or whatever was assigned (checked at the next split); owned and detached.</summary>
         private NDArray _rng;
 
-        /// <summary>The carts' states, <c>num_envs</c> rows of <c>[x, x_dot, theta, theta_dot]</c>; <see langword="null"/> before the first reset.</summary>
-        private float[][]? _state;
+        /// <summary>The carts' states, a <c>(num_envs, 4)</c> array as the batched functions return it (or as assigned); owned and detached; <see langword="null"/> before the first reset.</summary>
+        private NDArray? _state;
 
         /// <summary>Each cart's steps in its episode (Gymnasium's int32 <c>steps</c>).</summary>
         private int[] _steps;
@@ -62,8 +66,8 @@ namespace Gym.Environments.Envs.Phys2d {
         private bool[] _prevDone;
 
         /// <summary>
-        ///     Builds the carts: the functional env from <paramref name="options"/>, jitted then vmapped, its spaces batched, the
-        ///     render state when rendering <c>rgb_array</c>, and a key from a fresh entropy-seeded generator's uint32.
+        ///     Builds the carts: the functional env from <paramref name="options"/>, jitted, its spaces batched, the render state
+        ///     when rendering <c>rgb_array</c>, a key from a fresh entropy-seeded generator's uint32, and last the vmap.
         /// </summary>
         /// <param name="numEnvs">Gymnasium's <c>num_envs</c>: the number of carts.</param>
         /// <param name="renderMode">Gymnasium's <c>render_mode</c>: <see langword="null"/> or <c>"rgb_array"</c> (whose render raises, as Gymnasium's does).</param>
@@ -76,7 +80,7 @@ namespace Gym.Environments.Envs.Phys2d {
             if (numEnvs < 0)
                 throw new ArgumentOutOfRangeException(nameof(numEnvs), numEnvs, "num_envs cannot be negative.");
             var funcEnv = new CartPoleFunctional(options);
-            funcEnv.Transform(JaxJit.Instance);
+            funcEnv.Transform(Jax.Jit);
             FuncEnv = funcEnv;
             NumEnvs = numEnvs;
             SingleObservationSpace = funcEnv.ObservationSpace!;
@@ -93,6 +97,8 @@ namespace Gym.Environments.Envs.Phys2d {
             (Generator generator, _) = Seeding.NpRandom();
             using NDArray drawn = generator.integers(0, 4294967295L, dtype: np.uint32);
             _rng = Detached(JaxRandom.ToArray(JaxRandom.PrngKey(drawn.GetAtIndex<uint>(0))));
+            // FunctionalJaxVectorEnv.__init__'s last line: self.func_env.transform(jax.vmap).
+            funcEnv.Transform(Jax.Vmap);
         }
 
         /// <summary>
@@ -120,7 +126,10 @@ namespace Gym.Environments.Envs.Phys2d {
             ["autoreset_mode"] = AutoresetMode.NextStep,
         };
 
-        /// <summary>Gymnasium's <c>func_env</c>: the functional env the carts step with; its spaces are the env's single spaces.</summary>
+        /// <summary>
+        ///     Gymnasium's <c>func_env</c>: the functional env the carts step with, jitted and vmapped, so its functions take
+        ///     batches (a <c>(n, 4)</c> state, <c>(n,)</c> actions, <c>(n, 2)</c> keys); its spaces are the env's single spaces.
+        /// </summary>
         [NDBorrowed]
         public CartPoleFunctional FuncEnv { get; }
 
@@ -142,25 +151,14 @@ namespace Gym.Environments.Envs.Phys2d {
         }
 
         /// <summary>
-        ///     Gymnasium's <c>state</c>: the carts as a new float32 <c>(num_envs, 4)</c> array (each read a copy the caller owns), or
-        ///     <see langword="null"/> before the first reset; assigning one injects it (copied; its rows are the carts).
+        ///     Gymnasium's <c>state</c>: the carts, a float32 <c>(num_envs, 4)</c> array as the batched functions return it (each
+        ///     read a copy the caller owns), or <see langword="null"/> before the first reset; an assigned array is kept as given
+        ///     (copied), as Python's attribute keeps it, and the batched functions read each cart as jit converts it (a float64
+        ///     state rounded, every value flushed). A state the vmap cannot map fails at the next step, as in Gymnasium.
         /// </summary>
-        /// <exception cref="ValueError">Thrown when assigning an array that is not <c>(num_envs, 4)</c>.</exception>
         public NDArray? State {
-            get => _state is null ? null : ToArray(_state);
-            set {
-                if (value is null) {
-                    _state = null;
-                    return;
-                }
-
-                if (value.ndim != 2 || value.shape[0] != NumEnvs || value.shape[1] != 4)
-                    throw new ValueError($"CartPoleJaxVectorEnv's state has shape ({NumEnvs}, 4), not {PyBuiltins.Repr(value.shape.Select(d => (object?)d).ToArray())}");
-                // A C-order float32 copy, a float64 state rounded as jit's x32 conversion rounds it; every value flushed.
-                using NDArray copy = value.astype(np.float32);
-                float[] flat = copy.ToArray<float>();
-                _state = Enumerable.Range(0, NumEnvs).Select(i => Enumerable.Range(0, 4).Select(j => XlaMath.F(flat[i * 4 + j])).ToArray()).ToArray();
-            }
+            get => _state?.copy();
+            set => ReplaceState(value?.copy());
         }
 
         /// <summary>Gymnasium's <c>steps</c>: each cart's steps in its episode, a new int32 array.</summary>
@@ -171,12 +169,12 @@ namespace Gym.Environments.Envs.Phys2d {
 
         /// <summary>
         ///     Resets every cart: reseeds the generator when a seed is given and makes the key <c>PRNGKey(seed)</c>, splits it,
-        ///     splits the first half into one key per cart, and draws each cart's initial state with its key. The step counters
-        ///     go to zero; the pending autoresets stay, as in Gymnasium.
+        ///     splits the first half into one key per cart, and draws the initial states with the batched <c>initial</c>. The
+        ///     step counters go to zero; the pending autoresets stay, as in Gymnasium.
         /// </summary>
         /// <param name="seed">The seed, or <see langword="null"/> to go on from the current key.</param>
         /// <param name="options">Ignored, as in Gymnasium.</param>
-        /// <returns>The float32 <c>(num_envs, 4)</c> observations (a new array) and an empty info.</returns>
+        /// <returns>The float32 <c>(num_envs, 4)</c> observations (a new array) and the batched <c>state_info</c> (empty).</returns>
         /// <exception cref="Error">Thrown for a negative seed, with Gymnasium's message.</exception>
         /// <exception cref="OverflowError">Thrown for a seed from 2^63 (<c>int too big to convert</c>).</exception>
         /// <exception cref="TypeError">Thrown when an assigned key is not a valid key, with JAX's text.</exception>
@@ -188,15 +186,19 @@ namespace Gym.Environments.Envs.Phys2d {
 
             (uint, uint)[] keys = JaxRandom.Split(JaxRandom.KeyData(_rng));
             SetKey(keys[1]);
-            (uint, uint)[] envKeys = JaxRandom.Split(keys[0], NumEnvs);
-            _state = envKeys.Select(key => CartPoleFunctional.InitialState(key, null)).ToArray();
+            using NDArray envKeys = JaxRandom.ToArray(JaxRandom.Split(keys[0], NumEnvs));
+            NDArray state = FuncEnv.Initial(envKeys);
+            ReplaceState(state);
+            NDArray observations = FuncEnv.Observation(state, envKeys);
+            Info info = FuncEnv.StateInfo(state);
             _steps = new int[NumEnvs];
-            return new VectorResetResult<NDArray>(ToArray(_state), new Info());
+            return new VectorResetResult<NDArray>(observations, info);
         }
 
         /// <summary>
-        ///     Steps every cart with its action, as Gymnasium's vector step does: the counters, a split, the vmapped transition,
-        ///     rewards, terminations and truncations, then the carts that ended at the previous step reset with new keys.
+        ///     Steps every cart with its action, as Gymnasium's vector step does: the counters, a split, the batched transition,
+        ///     rewards and terminations, the truncations, the (unbatched) <c>transition_info</c>, then the carts that ended at the
+        ///     previous step reset with new keys, and the observations with keys split and dropped.
         /// </summary>
         /// <param name="actions">A <c>(num_envs,)</c> array; per cart only the sign of <c>action - 0.5</c> counts (DR-123), for a complex action its complex64 sign's real part (DR-132).</param>
         /// <returns>
@@ -204,8 +206,8 @@ namespace Gym.Environments.Envs.Phys2d {
         ///     and an empty info; new arrays the caller owns.
         /// </returns>
         /// <exception cref="AttributeError">Thrown before the first reset (<c>'CartPoleJaxVectorEnv' object has no attribute 'state'</c>), after the counters and the key moved.</exception>
-        /// <exception cref="ValueError">Thrown for actions that are not one per cart.</exception>
-        /// <exception cref="TypeError">Thrown for <see langword="null"/> actions (Python's <c>None - 0.5</c>).</exception>
+        /// <exception cref="ValueError">Thrown for a batch the vmap cannot map, such as actions that are not one per cart (Gym.NET's text, DR-136).</exception>
+        /// <exception cref="TypeError">Thrown for <see langword="null"/> actions (Python's <c>None - 0.5</c>), actions with dimensions per cart (JAX's concatenate error), or carts that are not float <c>(4,)</c> rows.</exception>
         /// <remarks>Reference: <see href="https://github.com/Farama-Foundation/Gymnasium/blob/8ba8c3a63bb4e000b7f33923f43d292acac07be1/gymnasium/envs/functional_jax_env.py#L173">gymnasium/envs/functional_jax_env.py</see>.</remarks>
         public override VectorStepResult<NDArray> Step(NDArray actions) {
             int n = NumEnvs;
@@ -214,47 +216,53 @@ namespace Gym.Environments.Envs.Phys2d {
                 _steps[i] = unchecked(_steps[i] + 1);
             (uint, uint)[] keys = JaxRandom.Split(JaxRandom.KeyData(_rng));
             SetKey(keys[1]);
-            float[][] state = _state ?? throw new AttributeError("'CartPoleJaxVectorEnv' object has no attribute 'state'");
-            float[] signs = ActionSigns(actions, n);
+            using NDArray envKeys = JaxRandom.ToArray(JaxRandom.Split(keys[0], n));
+            NDArray state = _state ?? throw new AttributeError("'CartPoleJaxVectorEnv' object has no attribute 'state'");
 
-            // The vmapped transition: XLA's vector body, its scalar remainder computing the last value (DR-127).
-            bool tail = n == 1 || n < 9 || n > 15;
-            var next = new float[n][];
-            for (int i = 0; i < n; i++) {
-                next[i] = new float[4];
-                CartPoleFunctional.StepConstants(state[i], signs[i], vectorBody: n > 1, tailThetaDot: n > 1 && tail && i == n - 1, next[i]);
-            }
-
-            var rewards = new double[n];
-            var terminated = new bool[n];
-            var truncated = new bool[n];
-            for (int i = 0; i < n; i++) {
-                rewards[i] = CartPoleFunctional.RewardOf(state[i], null);
-                terminated[i] = CartPoleFunctional.IsTerminal(next[i][0], next[i][2], null);
-                truncated[i] = TimeLimit > 0 && _steps[i] >= TimeLimit;
-            }
-
-            if (_prevDone.Any(done => done)) {
-                int[] toReset = Enumerable.Range(0, n).Where(i => _prevDone[i]).ToArray();
-                (uint, uint)[] resetKeys = JaxRandom.Split(JaxRandom.KeyData(_rng));
-                SetKey(resetKeys[1]);
-                (uint, uint)[] envKeys = JaxRandom.Split(resetKeys[0], toReset.Length);
-                // next_state = self.state.at[to_reset].set(new_initials): built from the state before the step.
-                next = state.Select(row => (float[])row.Clone()).ToArray();
-                for (int j = 0; j < toReset.Length; j++) {
-                    next[toReset[j]] = CartPoleFunctional.InitialState(envKeys[j], null);
-                    _steps[toReset[j]] = 0;
-                    terminated[toReset[j]] = false;
-                    truncated[toReset[j]] = false;
+            // The batched transition: XLA's vector body, its scalar remainder computing the last value (DR-127).
+            NDArray next = FuncEnv.Transition(state, actions, envKeys);
+            try {
+                using NDArray reward = FuncEnv.Reward(state, actions, next, envKeys);
+                using NDArray terminal = FuncEnv.Terminal(next, envKeys);
+                bool[] terminated = terminal.ToArray<bool>();
+                bool[] truncated = new bool[terminated.Length];
+                if (TimeLimit > 0) {
+                    for (int i = 0; i < n; i++)
+                        truncated[i] = _steps[i] >= TimeLimit;
                 }
-            }
 
-            for (int i = 0; i < n; i++)
-                _prevDone[i] = terminated[i] || truncated[i];
-            // rng = jrng.split(self.rng, self.num_envs) for the observation: checked, not kept.
-            JaxRandom.Split(JaxRandom.KeyData(_rng), n);
-            _state = next;
-            return new VectorStepResult<NDArray>(ToArray(next), np.array(rewards), np.array(terminated), np.array(truncated), new Info());
+                // transition_info, not the vmapped step_info: Gymnasium's line, and the base function returns {} for any batch.
+                Info info = FuncEnv.TransitionInfo(state, actions, next);
+                if (_prevDone.Any(done => done)) {
+                    int[] toReset = Enumerable.Range(0, n).Where(i => _prevDone[i]).ToArray();
+                    (uint, uint)[] resetKeys = JaxRandom.Split(JaxRandom.KeyData(_rng));
+                    SetKey(resetKeys[1]);
+                    using NDArray resetEnvKeys = JaxRandom.ToArray(JaxRandom.Split(resetKeys[0], toReset.Length));
+                    using NDArray initials = FuncEnv.Initial(resetEnvKeys);
+                    // next_state = self.state.at[to_reset].set(new_initials): built from the state before the step.
+                    NDArray rebuilt = JaxBatch.AtSet(state, toReset, initials);
+                    next.Dispose();
+                    next = rebuilt;
+                    foreach (int i in toReset) {
+                        _steps[i] = 0;
+                        terminated[i] = false;
+                        truncated[i] = false;
+                    }
+                }
+
+                for (int i = 0; i < n; i++)
+                    _prevDone[i] = terminated[i] || truncated[i];
+                // rng = jrng.split(self.rng, self.num_envs) for the observation: split, not kept.
+                using NDArray observationKeys = JaxRandom.ToArray(JaxRandom.Split(JaxRandom.KeyData(_rng), n));
+                NDArray observations = FuncEnv.Observation(next, observationKeys);
+                ReplaceState(next);
+                return new VectorStepResult<NDArray>(observations, reward.astype(np.float64), np.array(terminated), np.array(truncated), info);
+            } catch {
+                // The next state never became the env's: it is this step's to release.
+                if (!ReferenceEquals(next, _state))
+                    next.Dispose();
+                throw;
+            }
         }
 
         /// <summary>
@@ -284,12 +292,15 @@ namespace Gym.Environments.Envs.Phys2d {
             }
         }
 
-        /// <summary>Releases the key along with the base's resources.</summary>
+        /// <summary>Releases the key and the state along with the base's resources.</summary>
         /// <param name="disposing"><see langword="true"/> from <c>Dispose()</c>.</param>
         protected override void Dispose(bool disposing) {
             base.Dispose(disposing);
-            if (disposing)
-                _rng.Dispose();
+            if (!disposing)
+                return;
+            _rng.Dispose();
+            _state?.Dispose();
+            _state = null;
         }
 
         /// <summary>
@@ -306,45 +317,13 @@ namespace Gym.Environments.Envs.Phys2d {
             _ => NDArray.Scalar(Convert.ToDouble(actions, System.Globalization.CultureInfo.InvariantCulture)),
         };
 
-        /// <summary>
-        ///     Each cart's sign of <c>action - 0.5</c>, as the vmapped transition reads its action: -1, 0, 1 or NaN, or for a
-        ///     complex action the real part of its complex64 sign (DR-132).
-        /// </summary>
-        /// <param name="actions">The actions.</param>
-        /// <param name="n">The number of carts.</param>
-        /// <returns>The signs.</returns>
-        /// <exception cref="TypeError">Thrown for <see langword="null"/> actions.</exception>
-        /// <exception cref="ValueError">Thrown unless the actions are a <c>(num_envs,)</c> array, as vmap refuses mismatched axes.</exception>
-        private static float[] ActionSigns(NDArray? actions, int n) {
-            if (actions is null)
-                throw new TypeError("unsupported operand type(s) for -: 'NoneType' and 'float'");
-            JaxArray a = JaxArray.FromNDArray(actions, "action");
-            if (a.NDim != 1 || a.Shape[0] != n)
-                throw new ValueError($"vmap got inconsistent sizes for array axes to be mapped: the actions have shape {JaxArray.PyShape(a.Shape)}, the batch has {n} envs");
-            var signs = new float[n];
-            for (int i = 0; i < n; i++) {
-                // Complex: the subtraction and the sign in complex64; only the sign's real part reaches the state.
-                if (a.DType == JaxDType.Complex64) {
-                    signs[i] = CartPoleFunctional.ComplexActionSign(a.Real[i], a.Imag![i]);
-                    continue;
-                }
-
-                double value = a.Real[i];
-                signs[i] = double.IsNaN(value) ? float.NaN : (value > 0.5 ? 1f : value < 0.5 ? -1f : 0f);
-            }
-
-            return signs;
-        }
-
-        /// <summary>The carts as a new float32 <c>(num_envs, 4)</c> array.</summary>
-        /// <param name="rows">The carts.</param>
-        /// <returns>The array.</returns>
-        private static NDArray ToArray(float[][] rows) {
-            var values = new float[rows.Length, 4];
-            for (int i = 0; i < rows.Length; i++)
-                for (int j = 0; j < 4; j++)
-                    values[i, j] = rows[i][j];
-            return np.array(values);
+        /// <summary>Makes <paramref name="state"/> the env's state, detached (DR-96), and releases the state it replaces, which only the env held.</summary>
+        /// <param name="state">A new array, which the env takes over, or <see langword="null"/>.</param>
+        private void ReplaceState(NDArray? state) {
+            NDArray? previous = _state;
+            _state = state is null ? null : Detached(state);
+            if (!ReferenceEquals(previous, state))
+                previous?.Dispose();
         }
 
         /// <summary>Stores a key as the next one to split, a new array detached from any NumSharp scope (DR-96).</summary>

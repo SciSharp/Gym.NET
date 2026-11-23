@@ -10,7 +10,7 @@ Gym.NET is a native C# (.NET) reinforcement learning environment toolkit and ben
 - **Roadmap:** `docs/plans/COMPLETION_PLAN.md` orders the work to one release, 1.0.0 (planned as 2.0 until decision D23 of 2026-11-12), through phases R0, P0r, P2, P3, P7, P4, P5, P6, P8, P9 (MuJoCo, resumed by DR-61) and P10, whose last step, P10.5, releases this tree as `v1.0.0+rc1` (the maintainer, 2026-11-21: CI green, then the fast-forward merge into `master` and the tag); it records the decisions D2–D25; `docs/plans/GYMNASIUM_PORT_PLAN.md` holds the per-area specifications.
 - **User docs (P10):** `docs/README.md` indexes the guides, `docs/architecture.md` and the release notes `docs/releases/RELEASE_1.0.0.md` (the body of the GitHub release `v1.0.0+rc1`); every code sample in them was compiled and run against the tree. Keep them true when the API changes.
 - **Release notes style:** the maintainer's house style, as the NumSharp and OptunaSharp releases have it: the GitHub copy of SciSharp/NumSharp's `.claude/skills/changelog/references/CHANGELOG_STYLE.md` (the local NumSharp checkout's copy is older). An owner-voice intro, `### 🧭 Overview`, a one-line `### 📦 New NuGet Packages` list, `## Detailed Breakdown` in one `<details>` block (📦, 📊, ✨, 🧩 Environments in NumSharp's ndarray slot, ⚡ with an `xLOW->xHIGH` Gymnasium ÷ Gym.NET explainer, 🎯, 🧰, 💥 last), then `### Install via NuGet` and the badge table; one bullet per physical line, ASCII hyphens only, no commit hashes, every number from a source, the Overview's counts matching the sections. The GitHub release body is the file without its H1 (and without the hidden "prepared" comment a draft carries until its release), and the release PR's body is that same text, under the release's title (the maintainer, 2026-11-21: "Gym.NET 1.0.0+rc1 - Gymnasium 1.4.0, Modernize and redesign Gym.NET"). On nuget.org the same text goes onto each package's README tab by hand (Manage > Readme > select the version > Custom): no package embeds a README, since an embedded one always wins over the owner's and can never change (`GYMNET0012`, `Directory.Build.targets`), so `README.md` is the repository's front page for GitHub alone and may use HTML. The Overview lists every env under the 39 ids, linked to its page in Gymnasium v1.4.0's documentation (`https://gymnasium.farama.org/v1.4.0/environments/<family>/<env>/`): move those links with a Gymnasium re-pin.
-- **Design gate:** `docs/plans/DESIGN_REVIEW.md` holds the approved implementation designs (DR-01…DR-127 and DR-132…DR-133; `master` holds its own DR-124…DR-131, and `journey1`'s DR-124…DR-127 move above `master`'s highest id at the merge, `master`'s DR-129, and above `journey1`'s DR-133). Implement only what an approved design covers; a design question no DR-xx answers goes back to the maintainer for review before the step continues.
+- **Design gate:** `docs/plans/DESIGN_REVIEW.md` holds the approved implementation designs (DR-01…DR-127 and DR-132…DR-137; `master` holds its own DR-124…DR-131, and `journey1`'s DR-124…DR-127 move above `master`'s highest id at the merge, `master`'s DR-129, and above `journey1`'s DR-137). Implement only what an approved design covers; a design question no DR-xx answers goes back to the maintainer for review before the step continues.
 - **Working branch:** `master`, from the 1.0.0+rc1 release on: `journey1`, the one working branch until then (decision D20), is fast-forwarded into it at that release.
 
 ---
@@ -91,11 +91,13 @@ refs/Gym.NET/
 │   │   │                          #   JAX's semantics written out: jit's x32 conversion, weak-type promotion, XLA's select) with their EnvState
 │   │   │                          #   records, BlackJackParams; CliffWalkingJaxEnv/BlackJackJaxEnv (tabular/*-v0, FunctionalJaxEnv's key handling
 │   │   │                          #   inlined); internal JaxRandom (threefry2x32, PRNGKey, split, randint, choice as JAX 0.12.1), JaxArray, JaxJit
+│   │   │                          #   (public as Jax.Jit)
 │   │   ├── Envs/Phys2d/           # Gymnasium's JAX phys2d envs, the core inlined (DR-125…DR-127): CartPoleFunctional/PendulumFunctional
 │   │   │                          #   (FuncEnv; XLA's compiled programs written out: FMA exactly where XLA fuses, its folded constants)
 │   │   │                          #   with CartPoleParams/PendulumParams; CartPoleJaxEnv/PendulumJaxEnv (phys2d/*-v0/v1) and their vector
-│   │   │                          #   envs (FunctionalJaxVectorEnv's lines inlined: a key per env, NEXT_STEP autoreset with Gymnasium's
-│   │   │                          #   quirks, the time limit; CartPole's measured remainder rule, DR-127); internal XlaMath (XLA's float32
+│   │   │                          #   envs (FunctionalJaxVectorEnv's lines inlined over the vmapped FuncEnv, DR-134: a key per env, NEXT_STEP
+│   │   │                          #   autoreset with Gymnasium's quirks, the time limit; CartPole's measured remainder rules, DR-127 and,
+│   │   │                          #   with params, DR-135: VmappedTransition, VmappedInitial); internal XlaMath (XLA's float32
 │   │   │                          #   sin/cos and complex64 sign, DR-132; flush-to-zero), Phys2dShapes (JAX's broadcasting), Phys2dValues
 │   │   ├── Envs/MuJoCo/           # MujocoEnv (the base: model by bundled name, SetState, DoSimulation, the resets' noise) and Gymnasium's 22
 │   │   │                          #   classes as <Name>EnvV4/<Name>EnvV5, each [PyName]d to Gymnasium's (DR-24, DR-66): Ant, HalfCheetah,
@@ -112,7 +114,10 @@ refs/Gym.NET/
 │   │   │                          #   decides (rounding, LOD, centroid, resolve), the reference GPU's measured behaviour: gpu_probe.py.
 │   │   │                          #   MujocoOverlay (mjr_overlay with MuJoCo's normal150 font, Assets/mujoco/fonts) and MujocoWindow
 │   │   │                          #   (Gymnasium's WindowViewer: render loop, pause, keys, mouse through IInteractiveEnvViewer, menu; DR-70)
-│   │   ├── Envs/                  # NpScalar (NEP 50 scalars), HumanWindow (DR-20), EnvAssets (DR-19), RenderMath
+│   │   ├── Envs/                  # NpScalar (NEP 50 scalars), HumanWindow (DR-20), EnvAssets (DR-19), RenderMath; Jax (Jax.Jit, Jax.Vmap:
+│   │   │                          #   FuncEnv.Transform's JAX transforms for the four JAX functional envs, DR-134) and internal JaxVmap (the
+│   │   │                          #   batching: arrays and state records mapped over leading axes, params for every row, DR-135, Gym.NET's
+│   │   │                          #   ValueError texts, DR-136, a second vmap where exact, DR-137)
 │   │   ├── Assets/                # Embedded env images copied from Gymnasium (classic_control, toy_text), CarRacing's recorded score glyphs
 │   │   │                          #   (fonts/freesansbold-42.json, DR-48) and Gymnasium's 14 MuJoCo models as MuJoCo 4.0.0 compiles them
 │   │   │                          #   (mujoco/*.json and their builtin textures, recorded by tools/parity/mujoco/record_models.py, DR-63);

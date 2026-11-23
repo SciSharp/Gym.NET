@@ -100,9 +100,15 @@ namespace Gym.Environments.Envs.Phys2d {
     ///     The functions compute Gymnasium's jitted results; the un-jitted <c>CartPoleFunctional()</c> rounds each product on
     ///     its own and divides by <c>total_mass</c>, so its last bits differ. Spaces are per instance (DR-40). Not thread-safe.
     ///     </para>
+    ///     <para>
+    ///     <c>Transform(Jax.Vmap)</c> batches the functions as Gymnasium's <c>transform(jax.vmap)</c> does (DR-134): states,
+    ///     actions and keys gain a leading axis, params apply to every cart (DR-135). The transition is then XLA's vectorized
+    ///     program, which differs from the single one in the last bits of most carts (<see cref="VmappedTransition"/>), and
+    ///     refuses a second vmap (DR-137).
+    ///     </para>
     ///     <para>Reference: <see href="https://github.com/Farama-Foundation/Gymnasium/blob/8ba8c3a63bb4e000b7f33923f43d292acac07be1/gymnasium/envs/phys2d/cartpole.py#L49">gymnasium/envs/phys2d/cartpole.py</see>.</para>
     /// </remarks>
-    public class CartPoleFunctional : FuncEnv<NDArray, NDArray, NDArray, NDArray, NDArray, CartPoleRenderState?, CartPoleParams> {
+    public class CartPoleFunctional : FuncEnv<NDArray, NDArray, NDArray, NDArray, NDArray, CartPoleRenderState?, CartPoleParams>, IJaxVmappable {
         /// <summary><c>1 / total_mass</c> as XLA folds it into the default program: the float32 reciprocal of float32 1.1.</summary>
         internal const float InverseTotalMass = 0.909090877f;
 
@@ -116,6 +122,143 @@ namespace Gym.Environments.Envs.Phys2d {
         public CartPoleFunctional(IReadOnlyDictionary<string, object?>? options = null) : base(options) {
             ObservationSpace ??= new Box(double.NegativeInfinity, double.PositiveInfinity, new Shape(4), np.float32);
             ActionSpace ??= new Discrete(2);
+        }
+
+        /// <summary>
+        ///     The batched form of one of the env's functions for <see cref="Jax.Vmap"/> (DR-134): <c>observation</c>,
+        ///     <c>reward</c>, <c>terminal</c> and the infos row by row (measured equal to XLA's vmapped programs on JAX 0.12.1,
+        ///     with the compiled defaults and with per-env params of equal values), the transition through
+        ///     <see cref="VmappedTransition"/>, XLA's vector program, and <c>initial</c> through <see cref="VmappedInitial"/>.
+        ///     A second vmap refuses the transition, and <c>initial</c> with params (DR-137), whose two-level programs differ.
+        /// </summary>
+        /// <param name="function">The function in one of the env's slots.</param>
+        /// <returns>The batched function, or <see langword="null"/> when <paramref name="function"/> is not the env's.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when <paramref name="function"/> is <see langword="null"/>.</exception>
+        Delegate? IJaxVmappable.Vmap(Delegate function) =>
+            JaxVmapping.Vmap(this, function, typeof(CartPoleFunctional), new JaxRowFunctions<NDArray, NDArray, NDArray, NDArray, NDArray, CartPoleParams>(
+                InitialCore, TransitionCore, ObservationCore, RewardCore, TerminalCore, StateInfoCore, TransitionInfoCore, VmappedTransition,
+                InitialKernel: VmappedInitial,
+                // Measured twice vmapped: the transition's remainders move (most shapes); initial with params runs unfused
+                // wherever the inner axis is 4 and at (4, 1). Without params initial is row by row at every shape measured.
+                RefusesTwice: (kind, withParams) => kind == JaxFunction.Transition || (kind == JaxFunction.Initial && withParams)));
+
+        /// <summary>
+        ///     The initial states vmapped once, as XLA compiles <c>jax.vmap(initial)</c> (DR-135): row by row (the single program,
+        ///     the scaling fused) with the defaults compiled in at every size, and with params except at the sizes where XLA's
+        ///     program scales unfused, <c>max(minval, u * span + minval)</c>, the first <c>4 * (n / 4)</c> carts
+        ///     (<see cref="UnfusedInitialRows"/>). Each key is read as the single <c>initial</c> reads it.
+        /// </summary>
+        /// <param name="rng">The keys, a uint32 <c>(n, 2)</c> array.</param>
+        /// <param name="params">The params for every cart (DR-135), or <see langword="null"/> for the defaults compiled in.</param>
+        /// <returns>The float32 <c>(n, 4)</c> states, which the caller owns.</returns>
+        /// <exception cref="ValueError">Thrown when the keys cannot be mapped (DR-136).</exception>
+        /// <exception cref="TypeError">Thrown for a key that is not one, with JAX's text.</exception>
+        /// <remarks>
+        ///     Footgun: the unfused sizes were measured on the reference CPU (AVX2 and FMA, no AVX-512) over 1 to 140 carts and
+        ///     14 larger sizes up to 1,025; XLA on another CPU, or at an unmeasured size, can choose otherwise.
+        ///     <para>Reference: <see href="https://github.com/Farama-Foundation/Gymnasium/blob/8ba8c3a63bb4e000b7f33923f43d292acac07be1/gymnasium/envs/phys2d/cartpole.py#L57">gymnasium/envs/phys2d/cartpole.py</see>.</para>
+        /// </remarks>
+        internal NDArray VmappedInitial(object? rng, CartPoleParams? @params) {
+            var mapped = new (string Name, object? Value)[] { ("rng", rng) };
+            int count = checked((int)JaxBatch.LeadingShape(1, mapped)[0]);
+            int unfused = @params is null ? 0 : UnfusedInitialRows(count);
+            // Every row fused, or keys that are not one array (a record's errors are the rows' own): the single program per row.
+            if (unfused == 0 || rng is not NDArray keys)
+                return JaxBatch.MapRows(1, mapped, row => InitialCore(row[0], @params));
+
+            var states = new float[count, 4];
+            for (int i = 0; i < count; i++) {
+                (uint K1, uint K2) key;
+                using (NDArray row = keys[i])
+                    key = JaxRandom.KeyData(row, "uniform");
+                float[] state = InitialState(key, @params, fused: i >= unfused);
+                for (int j = 0; j < 4; j++)
+                    states[i, j] = state[j];
+            }
+
+            return np.array(states);
+        }
+
+        /// <summary>
+        ///     How many leading carts XLA's vmapped <c>initial</c> with params scales unfused, for a batch of
+        ///     <paramref name="count"/> (measured, DR-135): <c>4 * (count / 4)</c> at 4 carts and at 20 to 23, 28 to 31, 36 to 39
+        ///     and 44 to 47; none at every other size measured (1 to 140 and 14 larger ones up to 1,025).
+        /// </summary>
+        /// <param name="count">The batch size.</param>
+        /// <returns>The number of leading carts computed unfused, 0 for none.</returns>
+        internal static int UnfusedInitialRows(int count) =>
+            count == 4 || (count >= 20 && count <= 47 && count % 8 >= 4) ? count / 4 * 4 : 0;
+
+        /// <summary>
+        ///     The transition vmapped once, as XLA compiles <c>jax.vmap(transition)</c> (DR-127, DR-135): one cart (or none) runs
+        ///     the single program; more run XLA's vectorized loop, whose body fuses <c>thetaacc</c>'s numerator the other way
+        ///     round (<c>fma(-cos, temp, gravity * sin)</c>) and whose scalar remainder computes some carts' <c>theta_dot</c> with
+        ///     the single program's numerator (<see cref="RemainderThetaDot"/>). Each cart's state and action are read as the
+        ///     single transition reads them, so a cart's errors are the single env's.
+        /// </summary>
+        /// <param name="state">The float32 <c>(n, 4)</c> states.</param>
+        /// <param name="action">The <c>(n,)</c> actions; per cart only the sign of <c>action - 0.5</c> counts (DR-123), for a complex action its complex64 sign's real part (DR-132).</param>
+        /// <param name="rng">The <c>(n, 2)</c> keys, or <see langword="null"/>: mapped as vmap maps them, otherwise unused.</param>
+        /// <param name="params">The params for every cart (DR-135), or <see langword="null"/> for the defaults compiled in.</param>
+        /// <returns>The new float32 <c>(n, 4)</c> states, which the caller owns.</returns>
+        /// <exception cref="ValueError">Thrown when the arguments cannot be mapped together (Gym.NET's texts, DR-136).</exception>
+        /// <exception cref="TypeError">
+        ///     Thrown for <see langword="null"/> actions, an action with dimensions per cart, or a cart that is not a float
+        ///     <c>(4,)</c> row, as the single transition raises them.
+        /// </exception>
+        /// <remarks>
+        ///     Footgun: the remainder's place was measured on the reference CPU (AVX2 and FMA, no AVX-512); XLA on another CPU
+        ///     vectorizes with another width and puts it elsewhere. For complex actions XLA compiles another loop, whose
+        ///     remainder this does not follow (see <see cref="CartPoleJaxVectorEnv"/>).
+        ///     <para>Reference: <see href="https://github.com/Farama-Foundation/Gymnasium/blob/8ba8c3a63bb4e000b7f33923f43d292acac07be1/gymnasium/envs/phys2d/cartpole.py#L67">gymnasium/envs/phys2d/cartpole.py</see>.</para>
+        /// </remarks>
+        internal NDArray VmappedTransition(NDArray state, NDArray action, object? rng, CartPoleParams? @params) {
+            var mapped = new (string Name, object? Value)[] { ("state", state), ("action", action), ("rng", rng) };
+            int count = checked((int)JaxBatch.LeadingShape(1, mapped)[0]);
+            // One cart, or none: XLA compiles the single program (an empty batch is only traced, for its shapes and errors).
+            if (count <= 1)
+                return JaxBatch.MapRows(1, mapped, row => TransitionCore((NDArray)row[0]!, (NDArray)row[1]!, row[2], @params));
+
+            var next = new float[count, 4];
+            Span<float> values = stackalloc float[4];
+            for (int i = 0; i < count; i++) {
+                float[] s;
+                float sign;
+                // Each row read as the single transition reads its arguments: the state first, then the action, as traced.
+                using (NDArray? stateRow = state?[i])
+                    s = ReadState(stateRow);
+                using (NDArray? actionRow = action?[i])
+                    sign = ActionSign(actionRow);
+                bool remainder = RemainderThetaDot(count, i, traced: @params is not null);
+                if (@params is null)
+                    StepConstants(s, sign, vectorBody: true, tailThetaDot: remainder, values);
+                else
+                    StepWithParams(s, sign, @params, vectorBody: true, tailThetaDot: remainder, values);
+                for (int j = 0; j < 4; j++)
+                    next[i, j] = values[j];
+            }
+
+            return np.array(next);
+        }
+
+        /// <summary>
+        ///     Whether cart <paramref name="index"/> of a batch of <paramref name="count"/> takes its <c>theta_dot</c> from XLA's
+        ///     scalar remainder in the vmapped transition, the single program's numerator (measured on the reference CPU): with
+        ///     the defaults compiled in (DR-127), the last cart's, except at 9 to 15 carts; with params (DR-135), the last cart's,
+        ///     except at 9 to 16 carts and multiples of 8, and at exactly 8 carts every cart's.
+        /// </summary>
+        /// <param name="count">The batch size, 2 or more: one cart runs the single program.</param>
+        /// <param name="index">The cart, from 0.</param>
+        /// <param name="traced">Whether params are passed (the program jit compiles for them) rather than the defaults compiled in.</param>
+        /// <returns>Whether that cart's <c>theta_dot</c> uses the single program's numerator.</returns>
+        internal static bool RemainderThetaDot(int count, int index, bool traced) {
+            if (!traced)
+                return (count < 9 || count > 15) && index == count - 1;
+            if (count == 8)
+                return true;
+            if ((count >= 9 && count <= 16) || count % 8 == 0)
+                return false;
+            return index == count - 1;
         }
 
         /// <summary>
@@ -184,7 +327,7 @@ namespace Gym.Environments.Envs.Phys2d {
             if (@params is null)
                 StepConstants(s, sign, vectorBody: false, tailThetaDot: false, next);
             else
-                StepWithParams(s, sign, @params, next);
+                StepWithParams(s, sign, @params, vectorBody: false, tailThetaDot: false, next);
             return np.array(next);
         }
 
@@ -273,12 +416,14 @@ namespace Gym.Environments.Envs.Phys2d {
 
         /// <summary>
         ///     The initial state for a key: four unit floats from <c>jax.random.uniform</c>, scaled as XLA's program does,
-        ///     <c>max(minval, fma(u, maxval - minval, minval))</c>.
+        ///     <c>max(minval, fma(u, maxval - minval, minval))</c>, or unfused where XLA's vmapped program with params rounds the
+        ///     product on its own (<see cref="UnfusedInitialRows"/>).
         /// </summary>
         /// <param name="key">The key.</param>
         /// <param name="params">The params, or <see langword="null"/> for the defaults compiled in (<c>-0.05</c> and a span of <c>0.1</c>).</param>
+        /// <param name="fused">Whether the scaling is one fused multiply-add (every program but the vmapped one's unfused carts).</param>
         /// <returns>The four floats.</returns>
-        internal static float[] InitialState((uint K1, uint K2) key, CartPoleParams? @params) {
+        internal static float[] InitialState((uint K1, uint K2) key, CartPoleParams? @params, bool fused = true) {
             float[] unit = JaxRandom.UniformUnit(key, 4);
             float minval, span;
             if (@params is null) {
@@ -293,7 +438,7 @@ namespace Gym.Environments.Envs.Phys2d {
 
             var state = new float[4];
             for (int i = 0; i < 4; i++)
-                state[i] = Max(minval, Fma(unit[i], span, minval));
+                state[i] = Max(minval, fused ? Fma(unit[i], span, minval) : Add(Mul(unit[i], span), minval));
             return state;
         }
 
@@ -330,12 +475,22 @@ namespace Gym.Environments.Envs.Phys2d {
             next[3] = Fma(thetaAccForThetaDot, 0.02f, thetaDot);
         }
 
-        /// <summary>One step of the program jit compiles for explicit params: every param a float32 input, every division true.</summary>
+        /// <summary>
+        ///     One step of the program jit compiles for explicit params (every param a float32 input, every division true), for
+        ///     the single env (<paramref name="vectorBody"/> false) or the vmapped transition's vectorized loop (true), whose
+        ///     fusion of <c>thetaacc</c>'s numerator differs: <c>fma(gravity, sin, -(cos * temp))</c> against
+        ///     <c>fma(-cos, temp, gravity * sin)</c> (DR-135).
+        /// </summary>
         /// <param name="s">The state, flushed.</param>
         /// <param name="sign">The sign of <c>action - 0.5</c>, or a complex action's sign's real part (<see cref="ActionSign"/>).</param>
         /// <param name="params">The params.</param>
+        /// <param name="vectorBody">Whether the vector program's fusion applies to the numerator.</param>
+        /// <param name="tailThetaDot">
+        ///     Whether <c>theta_dot</c> takes the single program's numerator while <c>x_dot</c> takes the vector one: a value
+        ///     the vmapped loop computes in its scalar remainder (<see cref="RemainderThetaDot"/>).
+        /// </param>
         /// <param name="next">Receives the four new values.</param>
-        internal static void StepWithParams(float[] s, float sign, CartPoleParams @params, Span<float> next) {
+        internal static void StepWithParams(float[] s, float sign, CartPoleParams @params, bool vectorBody, bool tailThetaDot, Span<float> next) {
             float gravity = F((float)@params.Gravity), masspole = F((float)@params.Masspole), totalMass = F((float)@params.TotalMass);
             float length = F((float)@params.Length), polemassLength = F((float)@params.PolemassLength);
             float forceMag = F((float)@params.ForceMag), tau = F((float)@params.Tau);
@@ -343,14 +498,17 @@ namespace Gym.Environments.Envs.Phys2d {
             float force = Mul(sign, forceMag);
             float sin = Sin(theta), cos = Cos(theta);
             float temp = Div(Fma(Mul(polemassLength, Mul(thetaDot, thetaDot)), sin, force), totalMass);
-            float numerator = Fma(gravity, sin, -Mul(cos, temp));
+            float scalarNumerator = Fma(gravity, sin, -Mul(cos, temp));
+            float numerator = vectorBody ? Fma(-cos, temp, Mul(gravity, sin)) : scalarNumerator;
             float denominator = Mul(length, Sub(1.33333337f, Div(Mul(masspole, Mul(cos, cos)), totalMass)));
             float thetaAcc = Div(numerator, denominator);
             float xAcc = Sub(temp, Div(Mul(Mul(polemassLength, thetaAcc), cos), totalMass));
+            // The remainder's theta_dot: the same quotient over the single program's numerator, x_dot keeping the vector one.
+            float thetaAccForThetaDot = tailThetaDot ? Div(scalarNumerator, denominator) : thetaAcc;
             next[0] = Fma(tau, xDot, x);
             next[1] = Fma(tau, xAcc, xDot);
             next[2] = Fma(tau, thetaDot, theta);
-            next[3] = Fma(tau, thetaAcc, thetaDot);
+            next[3] = Fma(tau, thetaAccForThetaDot, thetaDot);
         }
 
         /// <summary>Whether a cart position and pole angle are terminal, against the params' thresholds in float32.</summary>
