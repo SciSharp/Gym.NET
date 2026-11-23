@@ -223,6 +223,15 @@ namespace Gym.Tests.Parity.Oracle {
                 return FromArray(array.dtype.str, (long[])array.shape.Clone(), array.data.tobytes("C"), typeName);
             }
 
+            // A JAX array (the tabular JAX envs' observations and states, DR-122) is described as NumPy's copy of it, as
+            // Gymnasium's own JaxToNumpy converts it: its dtype, shape and bytes, which Gym.NET's NDArray holds. JAX is looked up
+            // in sys.modules rather than imported, so a session that never ran a JAX env never loads it.
+            if (JaxArrayType() is { } jaxArray && IsInstance(value, jaxArray)) {
+                using PyObject converted = Python.numpy.asarray(value);
+                using NDArray array = converted.ToNDArray();
+                return FromArray(array.dtype.str, (long[])array.shape.Clone(), array.data.tobytes("C"), typeName);
+            }
+
             // An enum member (a vector env's AutoresetMode) is compared by its repr, <AutoresetMode.NEXT_STEP: 'NextStep'>, as
             // Gym.NET's [PyEnum] enums AutoresetMode and VectorizeMode print themselves (PyEnums.Repr).
             if (IsInstance(value, Interop.PythonRuntime.Import("enum"), "Enum"))
@@ -335,6 +344,20 @@ namespace Gym.Tests.Parity.Oracle {
         /// <param name="name">The type's name.</param>
         /// <returns>A new owned reference.</returns>
         private static PyObject PythonRuntimeBuiltin(string name) => Interop.PythonRuntime.Builtins.GetAttr(name);
+
+        /// <summary>
+        ///     <c>jax.Array</c>, the type of JAX's arrays, when JAX is already imported (<c>sys.modules</c>); <see langword="null"/>
+        ///     otherwise, so describing a value never imports JAX. Must run under the GIL.
+        /// </summary>
+        /// <returns>A new owned reference to the type, or <see langword="null"/>.</returns>
+        private static PyObject? JaxArrayType() {
+            // The cached module: never disposed here.
+            PyObject sys = Interop.PythonRuntime.Import("sys");
+            using PyObject modules = sys.GetAttr("modules");
+            using var name = new PyString("jax");
+            using PyObject jax = modules.InvokeMethod("get", name);
+            return jax.IsNone() ? null : jax.GetAttr("Array");
+        }
 
         /// <summary><c>value.dtype.str</c> of a NumPy scalar. Must run under the GIL.</summary>
         /// <param name="value">The scalar.</param>

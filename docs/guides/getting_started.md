@@ -144,6 +144,8 @@ Console.WriteLine($"{observation} {step.Reward}");
 | CliffWalking-v1, CliffWalkingSlippery-v1 | `CliffWalkingEnv` | `NDArray` 0-d int64 | `NDArray` 0-d int64, `Discrete(4)` |
 | Taxi-v4 | `TaxiEnv` | `NDArray` 0-d int64 (the encoded state) | `NDArray` 0-d int64, `Discrete(6)` |
 | Blackjack-v1 | `BlackjackEnv` | `object?[]`, Python's tuple `(player sum, dealer card, usable ace)`; `BlackjackObservation` reads it by name | `NDArray` 0-d int64, `Discrete(2)` |
+| tabular/Blackjack-v0 | `BlackJackJaxEnv` (over `BlackjackFunctional`) | `NDArray` int32 `(3,)`: player sum, dealer card, usable ace | `NDArray` 0-d int64, `Discrete(2)` |
+| tabular/CliffWalking-v0 | `CliffWalkingJaxEnv` (over `CliffWalkingFunctional`) | `NDArray` int32 `(1,)` (the cell) | `NDArray` int32 `(1,)`, `Box(0, 3, (1,), int32)` |
 
 A discrete action or observation is a 0-d int64 `NDArray`, the shape NumPy gives `Discrete.sample()`. `Gymnasium.PprintRegistry()`
 prints every id; `Gymnasium.Spec(id)` returns its `EnvSpec`:

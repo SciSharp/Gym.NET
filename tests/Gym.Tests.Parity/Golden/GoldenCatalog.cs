@@ -4,6 +4,7 @@ using System.Linq;
 using Gym.Environments.Envs.Box2D;
 using Gym.Environments.Envs.Classic;
 using Gym.Environments.Envs.MuJoCo;
+using Gym.Environments.Envs.Tabular;
 using Gym.Environments.Envs.ToyText;
 using Gym.Tests.Parity.Pair;
 
@@ -194,6 +195,34 @@ namespace Gym.Tests.Parity.Golden {
                 MaxSteps = 20,
                 FrameEvery = 1,
                 CreateDotNet = renderMode => new GymNetEnv(new BlackjackEnv(renderMode: renderMode, sab: true)),
+            },
+            // Gymnasium's JAX tabular envs (DR-121): JAX's random numbers and jit's arithmetic written in C#, integer and
+            // float32 sums only, so nothing depends on the platform's libm. The state is a tuple of arrays of different
+            // shapes, so there is no state attribute: the key-driven draws show in the observations and frames instead.
+            // tabular/CliffWalking-v0 under seeded actions (the (1,) int32 Box) for 200 steps, a frame every 20: it has no
+            // time limit and seldom reaches the goal, so the falls' -100 and the walks back from the start fill the golden.
+            new GoldenCase {
+                Suite = "tabular",
+                Name = "CliffWalking-v0.sampled.seed0",
+                EnvId = "tabular/CliffWalking-v0",
+                Seed = 0,
+                Actions = new GoldenActions.Sampled(0),
+                MaxSteps = 200,
+                FrameEvery = 20,
+                CreateDotNet = renderMode => new GymNetEnv(new CliffWalkingJaxEnv(renderMode: renderMode)),
+            },
+            // tabular/Blackjack-v0 (Sutton and Barto's rules by default) for one seeded game, a frame after every call:
+            // the threefry-drawn cards, the observation's int32 sums and the table, where a face-up ten shows the face and
+            // suit the render state drew once from NumPy's generator seeded 0.
+            new GoldenCase {
+                Suite = "tabular",
+                Name = "Blackjack-v0.sampled.seed5",
+                EnvId = "tabular/Blackjack-v0",
+                Seed = 5,
+                Actions = new GoldenActions.Sampled(5),
+                MaxSteps = 20,
+                FrameEvery = 1,
+                CreateDotNet = renderMode => new GymNetEnv(new BlackJackJaxEnv(renderMode: renderMode)),
             },
             // The box2d envs run on Gym.NET's managed Box2D, whose rotations call the C runtime's sinf/cosf, so their goldens
             // are strict on the reference platform only. LunarLander-v3 landed by Gymnasium's heuristic, a frame every 10

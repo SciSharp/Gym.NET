@@ -71,6 +71,18 @@ namespace Gym {
             /// <summary><c>CarRacing-v3</c>: <c>CarRacingEnv</c>, driving a random track from pixels, 1000 steps, solved at 900.</summary>
             public const string CarRacingV3 = "CarRacing-v3";
 
+            /// <summary>
+            ///     <c>tabular/Blackjack-v0</c>: <c>BlackJackJaxEnv</c>, Gymnasium's JAX Blackjack (cards from JAX's threefry keys,
+            ///     int32 observations, Sutton and Barto's rules), no step limit, no passive checker.
+            /// </summary>
+            public const string TabularBlackjackV0 = "tabular/Blackjack-v0";
+
+            /// <summary>
+            ///     <c>tabular/CliffWalking-v0</c>: <c>CliffWalkingJaxEnv</c>, Gymnasium's JAX CliffWalking (<c>(1,)</c> array actions
+            ///     and observations), no step limit, no passive checker.
+            /// </summary>
+            public const string TabularCliffWalkingV0 = "tabular/CliffWalking-v0";
+
             /// <summary><c>Reacher-v4</c>: <c>ReacherEnvV4</c>, a two-joint arm reaching a random goal, 50 steps, solved at -3.75.</summary>
             public const string ReacherV4 = "Reacher-v4";
 

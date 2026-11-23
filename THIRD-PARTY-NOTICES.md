@@ -353,6 +353,38 @@ decorations against MuJoCo's own (`MujocoWindowLiveParityTests.cs`).
 
 ---
 
+## JAX 0.12.1 (Apache-2.0)
+
+`src/Gym.Environments/Envs/Tabular` is Gym.NET's own code, written to compute what [JAX](https://github.com/jax-ml/jax)
+0.12.1 computes for Gymnasium's two tabular JAX envs, `tabular/Blackjack-v0` and `tabular/CliffWalking-v0`, bit for bit
+(decisions DR-121 to DR-123): `JaxRandom.cs` follows JAX's threefry2x32 hash, its legacy keys, `split` and `randint`
+(`jax/_src/random/threefry2x32.py`, `prng.py`, `core.py`), and `JaxArray.cs` the argument conversions and arithmetic of
+`jax.jit`; a member that follows a JAX source file links that file at the `jax-v0.12.1` tag in its documentation. JAX is
+licensed under the Apache License 2.0, the license of Gym.NET itself (see [LICENSE](LICENSE)); its source files carry
+this notice (2018 for `core.py`, 2021 for `prng.py` and `threefry2x32.py`):
+
+```
+Copyright 2021 The JAX Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    https://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```
+
+The code is verified bit for bit against live JAX 0.12.1, through Gymnasium, by the parity suite
+(`tests/Gym.Tests.Parity/Tests/Envs/TabularBlackjackLiveParityTests.cs`, `TabularCliffWalkingLiveParityTests.cs`), and
+the hash against Random123's published known answers by the unit suite (`tests/Gym.Tests/Envs/Tabular/TabularJaxEnvTests.cs`).
+
+---
+
 ## pygame-ce 2.5.8: `draw.aaline` and `draw.aalines` (LGPL-2.0-or-later)
 
 `src/Gym.Rendering/Draw.Aaline.cs` is a C# translation of the functions `aaline`, `aalines`, `draw_aaline`,

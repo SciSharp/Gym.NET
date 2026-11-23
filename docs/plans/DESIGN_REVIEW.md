@@ -471,6 +471,31 @@ since C# has no `Env<?, ?>`. The third call was answered.
 | DR-119 | How `Make` takes the list (Q3) | **"Extend every Make"**: all twelve `Gymnasium.Make` overloads (untyped and typed, by id and by spec, without and with a render mode as the enum or the string) gain `IEnumerable<WrapperOptions>? wrappers = null` as their last parameter; every call compiles unchanged, while binaries built against 1.0.0+rc1 must be rebuilt (only the GitHub release's packages are out). The list goes outside every layer make adds, `HumanRendering` and `RenderCollection` included, the first innermost, as wrapping after `gym.make` does and as `make_vec` applies its wrappers; each wrapper is closed over the types of the env beneath it, which the one before may have changed. The typed form's `TObs`/`TAct` are the outermost wrapper's, checked once the stack is built (make's `TypeError`, the stack disposed); its early check before building stays for calls without a list. `EnvRegistry.Make` keeps Gymnasium's `registration.make` signature, as the render-mode overloads (DR-89) live on the facade alone. The stack's spec records each wrapper that records its arguments, so `Make(env.Spec)` builds it again | Twelve new overloads beside the old (binary compatible, 24 in all, the list required right after the id or the mode, so a positional viewer factory must be named); the plain untyped `Make` only | Gym (`Gymnasium`, `EnvRegistry`) |
 | DR-120 | What the untyped `Make` returns (Q4) | **"IEnv, as built"** (DR-07, DR-10, DR-83 stand): one object with two views, the typed members through `Env<TObs, TAct>` and the untyped ones through `IEnv`, never side by side; `Make<TObs, TAct>` returns `Env<TObs, TAct>` when the caller knows the types | A non-generic `Env` class beside `Env<TObs, TAct>`, as `Task` beside `Task<T>` (Python's name; reopens DR-83's contract with protected hooks and `new` members, both member sets on every env, the type name shadowed by every wrapper's `Env` property, and no help to wrapping); an `Env<object?, object?>` view returned by `Make` (an extra layer, boxing, wrappers closed over `object?` instead of the env's types) | — |
 
+### Round 37: Gymnasium's JAX tabular envs (2026-11-23)
+
+The maintainer, of the two easiest real envs left in Gymnasium's registry, `tabular/CliffWalking-v0` and
+`tabular/Blackjack-v0`: "Lets implement these. Learn and understand them and then prepare to implement them and inlining
+any core code they needed". Measured first, in a scratch venv with Gymnasium 1.4.0 and JAX 0.12.1 (jaxlib 0.12.1,
+flax 0.12.12). Both are `FuncEnv`s, jitted and driven by `FunctionalJaxEnv`, which makes a key with `PRNGKey(seed)` at a
+seeded reset and splits it before every reset and step. CliffWalking is deterministic; Blackjack draws each card with
+`split(key)[0]` and `choice(key, deck, (1,))`, whose `randint` splits once more and reduces two 32-bit draws modulo 13.
+JAX 0.12.1 runs with `jax_threefry_partitionable` on (its default since 0.5), which decides both the splits and the
+draws; a pure-Python reading of `threefry2x32`, `PRNGKey`, `split`, `randint` and `choice` equalled JAX for 10 seeds (up
+to 2^63 - 1), 50 splits and 200 draws. Neither env checks its action. Blackjack's `2` hits and pays -2.0 on a bust,
+`np.uint8(1)` pays 255.0, and NaN pays nan and never ends. CliffWalking needs a `(1,)` array (`action[0]`); `[1.5]` does
+not move, and `[[1]]` moves before `float(reward)` fails. XLA turns `bool × x` into a select (a NaN hit that does not bust
+leaves `done` at 0.0), while `int × x` stays a multiply (that hit's reward is NaN). `jnp.sum` over a hand adds left to
+right (3,000 of 3,000 random hands), writes past the hand's end are dropped while negative indices wrap, and float to
+int32 saturates, NaN giving 0. Only `options` reaches the functional env (`natural=True` raises `TypeError`), and the
+reward always follows Sutton and Barto's rules. One call put three questions, each option an HTML page; all three
+recommendations were taken.
+
+| ID | Design | Approved | Options not taken | Applies to |
+|---|---|---|---|---|
+| DR-121 | The two envs' shape (Q1) | **"Env classes, core inlined"**. `CliffWalkingFunctional` and `BlackjackFunctional` (Gymnasium's names, namespace `Gym.Environments.Envs.Tabular`) derive from Gym.NET's `FuncEnv` (DR-43) and hold each env's functions with JAX's semantics written out in C#. The registered `CliffWalkingJaxEnv` and `BlackJackJaxEnv` (Gymnasium's spelling) derive from `Env<NDArray, NDArray>`, and each inlines `FunctionalJaxEnv`'s lines: `func_env`, `rng` (JAX's legacy key, a uint32 `(2,)` array), `state` and `render_state`; a key from an entropy-drawn uint32 at construction and from the seed at a seeded reset; a split before every reset and step; `float(reward)`, `bool(terminal)` and `render_image`. JAX's random functions, as 0.12.1 computes them, are one internal helper beside the envs (`JaxRandom`: `threefry2x32`, `PRNGKey`, `split`, `randint`, `choice`). `options` set the functional env's attributes as Gymnasium's do, its spaces included, which the env then takes. `BlackJackParams`, the two `EnvState`s (`CliffWalkingState` and `BlackjackState`, `[PyName("EnvState")]`), CliffWalking's `RenderStateType` and the modules' functions (statics) are public. `FunctionalJaxEnv` and `FunctionalJaxVectorEnv` stay out: the first is inlined, the second is phys2d's | Gymnasium's layers with a public `FunctionalJaxEnv` base (a JAX adapter whose keys Gym.NET gives no public way to split); two env classes with everything private (no stateless API, and `options` with nothing to set) | Gym.Environments (`Envs/Tabular`, `GymEnvironments`), Gym (`Gymnasium.Envs`) |
+| DR-122 | JAX in the parity stack (Q2) | **"Pin JAX and Flax"**: jax 0.12.1, jaxlib 0.12.1 and flax 0.12.12 (`blackjack.py` imports `flax.struct`) join `tools/parity/requirements.txt` and the manifest (`jax.version`, `flax.version`), checked at start like `mujoco.version`. The venv grows by 519 MB and 55 packages (measured; flax brings orbax, tensorstore and google-cloud). The live cells run Gymnasium's own JAX envs and are gated here and on CI; a JAX re-pin that changes the PRNG fails them, as a NumPy re-pin that changed PCG64 would | Flax with `--no-deps` plus the six packages `flax.struct` imports (about 100 MB less, a second pip step in the setup scripts and CI); JAX cells optional (Inconclusive without JAX, CI included) | `tools/parity` (requirements, manifest), `tests/Gym.Tests.Parity` |
+| DR-123 | Inputs Gymnasium's JAX envs do not check (Q3) | **"All of it, errors included"**: jit's x32 conversion of the arguments (int64 to int32 and uint64 to uint32 wrapping, float64 to float32, complex128 to complex64; a .NET integer is a Python int, so beyond int32 it raises jit's `OverflowError`), JAX's weak-type promotion for every NumSharp dtype, XLA's select for `bool × x`, and the same exceptions with JAX's texts at the same moment (the key already split; the state already moved when `float(reward)` fails). Seeds take `PRNGKey`'s int64 path (`OverflowError: int too big to convert` from 2^63), and writes keep JAX's dropped out-of-range and wrapped negative indices. Only inputs C# cannot express differ: Python lists and tuples, strings, and the dtypes NumPy lacks (`Char`, `Decimal`), which JAX would refuse with a message holding a memory address | Valid actions exact, others refused (Gym.NET's own error, a documented deviation) | Gym.Environments (`Envs/Tabular`) |
+
 ---
 
 ## Coverage by phase
@@ -847,3 +872,27 @@ Effects of approved designs that only showed up in code. None changes a design; 
   them: NumPy aligns the bounds in columns. It caught each of three planted errors, one at a time: a step limit, the
   quick start's range and an argument's default. All seven Python twins ran against Gymnasium 1.4.0 (a venv with the
   parity stack's pins).
+- **DR-121…DR-123, the tabular JAX envs** (2026-11-23). Both envs pass every live cell against Gymnasium on JAX 0.12.1;
+  where the code had to choose, it chose as follows:
+  - `make` builds Gymnasium's stack: `OrderEnforcing` over the env, no step limit, no passive checker. Both envs render
+    only `rgb_array`, so `render_mode="human"` gets the `HumanRendering` that `make` adds, and the viewer factory goes
+    through `Make`'s own parameter (DR-89): the envs' constructors take none.
+  - Gymnasium's jitted `reward` refuses explicit params: `if params.natural` on traced params raises
+    `TracerBoolConversionError`. `BlackjackFunctional.Reward(..., params)` applies them as Gymnasium's un-jitted
+    `BlackjackFunctional().reward` does, and the parity cell pins the jitted refusal beside that comparison.
+  - Gym.NET's module functions (`BlackjackFunctional.SumHand`, `Take`, `DrawCard`, ...) have one implementation for
+    Gymnasium's eager and jitted calls, which agree: JAX selects for a boolean factor eagerly too (measured: `False * nan`
+    gives 0 both ways, an int32 `0 * nan` NaN both ways), where NumPy's `False * nan` is NaN.
+  - A keyword other than `options` fails in `make` with its wrapped `TypeError`. The inner message names
+    `CliffWalkingJaxEnv.__init__()`, the class whose constructor binds the kwargs, where Gymnasium's names
+    `FuncEnv.__init__()`, the functional env that receives them. Pinned in both `Options` cells.
+  - The untyped step reads .NET values as DR-123 says, with three exceptions. A .NET array is NumPy's array of it,
+    never a Python list or tuple (jit reads those as pytrees). A string, `char` or `decimal` raises jit's `TypeError`
+    with "a jitted function" where JAX prints the function's repr and address. NumSharp has no complex64, so a complex
+    action computes in complex64 inside `JaxArray`, but CliffWalking's state keeps `last_action` as complex128 with
+    the same values.
+  - Spaces and metadata are per instance (DR-40) where Gymnasium's are class attributes; `options` replace them per
+    instance, as `self.__dict__.update(options)` does.
+  - Two hazards stay as Gymnasium has them: Blackjack's dealer loop never ends for an injected hand whose cards fall
+    past slot 20 (JAX's `while_loop` would not end either), and an action of `-1` hits, pays +1.0 and never ends the
+    game.

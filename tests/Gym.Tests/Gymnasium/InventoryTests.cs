@@ -42,6 +42,7 @@ namespace Gym.Tests.Gymnasium {
             ("gymnasium.envs.registration", new[] { "Gym", "Gym.Envs.Registration" }),
             ("gymnasium.envs.classic_control", new[] { "Gym.Environments.Envs.Classic" }),
             ("gymnasium.envs.toy_text", new[] { "Gym.Environments.Envs.ToyText" }),
+            ("gymnasium.envs.tabular", new[] { "Gym.Environments.Envs.Tabular" }),
             ("gymnasium.envs.box2d", new[] { "Gym.Environments.Envs.Box2D" }),
             ("gymnasium.envs.mujoco", new[] { "Gym.Environments.Envs.MuJoCo" }),
             ("gymnasium.envs", new[] { "Gym.Environments.Envs" }),

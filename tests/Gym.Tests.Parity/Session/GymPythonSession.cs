@@ -275,6 +275,20 @@ namespace Gym.Tests.Parity.Session {
                 live["mujoco.version"] = Missing(error);
             }
 
+            // JAX and Flax run Gymnasium's tabular JAX envs (DR-122): the cards follow JAX's PRNG, so its version is a pin, and
+            // Blackjack imports flax.struct. Both are reported drifts too.
+            try {
+                live["jax.version"] = Python.jax.__version__;
+            } catch (PythonException error) {
+                live["jax.version"] = Missing(error);
+            }
+
+            try {
+                live["flax.version"] = Python.flax.__version__;
+            } catch (PythonException error) {
+                live["flax.version"] = Missing(error);
+            }
+
             return live;
         }
 

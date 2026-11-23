@@ -9,8 +9,8 @@
 gymnasium.envs.box2d.bipedal_walker.ContactDetector                                      by design: a private nested class of BipedalWalkerEnv (DR-28)
 gymnasium.envs.box2d.lunar_lander.ContactDetector                                        by design: a private nested class of LunarLanderEnv (DR-28)
 gymnasium.envs.classic_control.continuous_mountain_car.Continuous_MountainCarEnv         by design: merged into MountainCarEnv(continuous) (DR-32)
-gymnasium.envs.functional_jax_env.FunctionalJaxEnv                                       n/a: JAX functional envs
-gymnasium.envs.functional_jax_env.FunctionalJaxVectorEnv                                 n/a: JAX functional envs
+gymnasium.envs.functional_jax_env.FunctionalJaxEnv                                       by design: inlined into the tabular JAX envs (DR-121)
+gymnasium.envs.functional_jax_env.FunctionalJaxVectorEnv                                 n/a: JAX functional envs (phys2d's vector entry points)
 gymnasium.envs.mujoco.mujoco_rendering.BaseRender                                        by design: inlined into MujocoRenderer (DR-69)
 gymnasium.envs.mujoco.mujoco_rendering.OffScreenViewer                                   by design: rgb, depth and rgbd frames inlined into MujocoRenderer (DR-69)
 gymnasium.envs.mujoco.mujoco_rendering.WindowViewer                                      by design: human mode's controls inlined into MujocoRenderer (DR-69, DR-70)
@@ -22,28 +22,6 @@ gymnasium.envs.phys2d.pendulum.PendulumFunctional                               
 gymnasium.envs.phys2d.pendulum.PendulumJaxEnv                                            n/a: JAX functional envs
 gymnasium.envs.phys2d.pendulum.PendulumJaxVectorEnv                                      n/a: JAX functional envs
 gymnasium.envs.phys2d.pendulum.PendulumParams                                            n/a: JAX functional envs
-gymnasium.envs.tabular.blackjack.BlackJackJaxEnv                                         n/a: JAX functional envs
-gymnasium.envs.tabular.blackjack.BlackJackParams                                         n/a: JAX functional envs
-gymnasium.envs.tabular.blackjack.BlackjackFunctional                                     n/a: JAX functional envs
-gymnasium.envs.tabular.blackjack.EnvState                                                n/a: JAX functional envs
-gymnasium.envs.tabular.blackjack.cmp                                                     n/a: JAX functional envs
-gymnasium.envs.tabular.blackjack.dealer_stop                                             n/a: JAX functional envs
-gymnasium.envs.tabular.blackjack.draw_card                                               n/a: JAX functional envs
-gymnasium.envs.tabular.blackjack.draw_card_wrapper                                       n/a: JAX functional envs
-gymnasium.envs.tabular.blackjack.draw_hand                                               n/a: JAX functional envs
-gymnasium.envs.tabular.blackjack.is_bust                                                 n/a: JAX functional envs
-gymnasium.envs.tabular.blackjack.is_natural                                              n/a: JAX functional envs
-gymnasium.envs.tabular.blackjack.notake                                                  n/a: JAX functional envs
-gymnasium.envs.tabular.blackjack.random_card                                             n/a: JAX functional envs
-gymnasium.envs.tabular.blackjack.score                                                   n/a: JAX functional envs
-gymnasium.envs.tabular.blackjack.sum_hand                                                n/a: JAX functional envs
-gymnasium.envs.tabular.blackjack.take                                                    n/a: JAX functional envs
-gymnasium.envs.tabular.blackjack.usable_ace                                              n/a: JAX functional envs
-gymnasium.envs.tabular.cliffwalking.CliffWalkingFunctional                               n/a: JAX functional envs
-gymnasium.envs.tabular.cliffwalking.CliffWalkingJaxEnv                                   n/a: JAX functional envs
-gymnasium.envs.tabular.cliffwalking.EnvState                                             n/a: JAX functional envs
-gymnasium.envs.tabular.cliffwalking.RenderStateType                                      n/a: JAX functional envs
-gymnasium.envs.tabular.cliffwalking.fell_off                                             n/a: JAX functional envs
 gymnasium.utils.ezpickle.EzPickle                                                        n/a: Python pickling
 gymnasium.vector.utils.misc.CloudpickleWrapper                                           n/a: process workers (Gym.NET's are threads, DR-22)
 gymnasium.vector.utils.misc.clear_mpi_env_vars                                           n/a: process workers (Gym.NET's are threads, DR-22)

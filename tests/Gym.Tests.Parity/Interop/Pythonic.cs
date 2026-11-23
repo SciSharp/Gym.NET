@@ -818,6 +818,21 @@ namespace Gym.Tests.Parity {
                     return method.Invoke(Array.Empty<PyObject>(), arguments);
                 }
 
+                /// <summary>
+                ///     <c>env.reset(seed=seed)</c> with a seed given as a Python value: an int of any size (past int64, which
+                ///     <c>PRNGKey</c> refuses) or a negative one (which Gymnasium refuses).
+                /// </summary>
+                /// <param name="env">The env.</param>
+                /// <param name="seed">The seed; stays owned by the caller.</param>
+                /// <returns>A new owned reference to <c>(observation, info)</c>.</returns>
+                /// <exception cref="PythonException">Thrown when the reset raises.</exception>
+                internal static PyObject reset(PyObject env, PyObject seed) {
+                    using PyObject method = env.GetAttr("reset");
+                    using var arguments = new PyDict();
+                    arguments["seed"] = seed;
+                    return method.Invoke(Array.Empty<PyObject>(), arguments);
+                }
+
                 /// <summary><c>env.step(action)</c>.</summary>
                 /// <param name="env">The env.</param>
                 /// <param name="action">The action; stays owned by the caller.</param>
@@ -2927,6 +2942,191 @@ namespace Gym.Tests.Parity {
                     }
                 }
 
+                /// <summary><c>gymnasium.envs.tabular</c>: the JAX tabular envs, their functional cores and module functions (DR-121).</summary>
+                internal static class tabular {
+                    /// <summary><c>gymnasium.envs.tabular.blackjack</c>.</summary>
+                    internal static class blackjack {
+                        /// <summary>The module's name.</summary>
+                        private const string Module = "gymnasium.envs.tabular.blackjack";
+
+                        /// <summary><c>EnvState(dealer_hand, player_hand, dealer_cards, player_cards, done)</c>: a state to inject.</summary>
+                        /// <param name="dealerHand">The dealer's hand; stays owned by the caller.</param>
+                        /// <param name="playerHand">The player's hand; stays owned by the caller.</param>
+                        /// <param name="dealerCards">The dealer's count; stays owned by the caller.</param>
+                        /// <param name="playerCards">The player's count; stays owned by the caller.</param>
+                        /// <param name="done">The flag; stays owned by the caller.</param>
+                        /// <returns>A new owned reference to the named tuple.</returns>
+                        /// <exception cref="PythonException">Thrown when the import fails.</exception>
+                        internal static PyObject EnvState(PyObject dealerHand, PyObject playerHand, PyObject dealerCards, PyObject playerCards, PyObject done) {
+                            using PyObject type = PythonRuntime.Import(Module).GetAttr("EnvState");
+                            return type.Invoke(dealerHand, playerHand, dealerCards, playerCards, done);
+                        }
+
+                        /// <summary>
+                        ///     One of the module's functions by name, called with positional arguments: <c>random_card(key)</c>,
+                        ///     <c>draw_hand(key, hand)</c>, <c>draw_card(key, hand, index)</c>, <c>usable_ace(hand)</c>,
+                        ///     <c>sum_hand(hand)</c>, <c>is_bust(hand)</c>, <c>score(hand)</c>, <c>is_natural(hand)</c>,
+                        ///     <c>cmp(a, b)</c>, <c>take(env_state)</c>, <c>notake(env_state)</c>, <c>dealer_stop(val)</c>,
+                        ///     <c>draw_card_wrapper(val)</c>.
+                        /// </summary>
+                        /// <param name="name">The function's name.</param>
+                        /// <param name="args">The arguments; they stay owned by the caller.</param>
+                        /// <returns>A new owned reference to the result.</returns>
+                        /// <exception cref="PythonException">Thrown when the function raises.</exception>
+                        internal static PyObject function(string name, params PyObject[] args) {
+                            using PyObject callable = PythonRuntime.Import(Module).GetAttr(name);
+                            return callable.Invoke(args);
+                        }
+
+                        /// <summary><c>BlackjackFunctional()</c>: the functional env, not jitted.</summary>
+                        /// <returns>A new owned reference.</returns>
+                        /// <exception cref="PythonException">Thrown when the import fails.</exception>
+                        internal static PyObject BlackjackFunctional() {
+                            using PyObject type = PythonRuntime.Import(Module).GetAttr("BlackjackFunctional");
+                            return type.Invoke();
+                        }
+
+                        /// <summary><c>BlackJackJaxEnv(render_mode=...)</c>: the bare env, without <c>make</c>'s wrappers.</summary>
+                        /// <param name="render_mode">The render mode, or <see langword="null"/>.</param>
+                        /// <returns>A new owned reference to the env.</returns>
+                        /// <exception cref="PythonException">Thrown when the constructor raises.</exception>
+                        internal static PyObject BlackJackJaxEnv(string? render_mode = null) {
+                            using PyObject type = PythonRuntime.Import(Module).GetAttr("BlackJackJaxEnv");
+                            using PyObject mode = Oracle.PyConvert.ToPython(render_mode);
+                            using var kwargs = new PyDict();
+                            kwargs["render_mode"] = mode;
+                            return type.Invoke(Array.Empty<PyObject>(), kwargs);
+                        }
+                    }
+
+                    /// <summary><c>gymnasium.envs.tabular.cliffwalking</c>.</summary>
+                    internal static class cliffwalking {
+                        /// <summary>The module's name.</summary>
+                        private const string Module = "gymnasium.envs.tabular.cliffwalking";
+
+                        /// <summary><c>EnvState(player_position, last_action, fallen)</c>: a state to inject.</summary>
+                        /// <param name="playerPosition">The position; stays owned by the caller.</param>
+                        /// <param name="lastAction">The last action; stays owned by the caller.</param>
+                        /// <param name="fallen">The fall flag; stays owned by the caller.</param>
+                        /// <returns>A new owned reference to the named tuple.</returns>
+                        /// <exception cref="PythonException">Thrown when the import fails.</exception>
+                        internal static PyObject EnvState(PyObject playerPosition, PyObject lastAction, PyObject fallen) {
+                            using PyObject type = PythonRuntime.Import(Module).GetAttr("EnvState");
+                            return type.Invoke(playerPosition, lastAction, fallen);
+                        }
+
+                        /// <summary><c>fell_off(player_position)</c>: whether a position is on the cliff.</summary>
+                        /// <param name="playerPosition">The position; stays owned by the caller.</param>
+                        /// <returns>A new owned reference to the result.</returns>
+                        /// <exception cref="PythonException">Thrown when the function raises.</exception>
+                        internal static PyObject fell_off(PyObject playerPosition) {
+                            using PyObject callable = PythonRuntime.Import(Module).GetAttr("fell_off");
+                            return callable.Invoke(playerPosition);
+                        }
+
+                        /// <summary><c>CliffWalkingFunctional()</c>: the functional env, not jitted.</summary>
+                        /// <returns>A new owned reference.</returns>
+                        /// <exception cref="PythonException">Thrown when the import fails.</exception>
+                        internal static PyObject CliffWalkingFunctional() {
+                            using PyObject type = PythonRuntime.Import(Module).GetAttr("CliffWalkingFunctional");
+                            return type.Invoke();
+                        }
+
+                        /// <summary><c>CliffWalkingJaxEnv(render_mode=...)</c>: the bare env, without <c>make</c>'s wrappers.</summary>
+                        /// <param name="render_mode">The render mode, or <see langword="null"/>.</param>
+                        /// <returns>A new owned reference to the env.</returns>
+                        /// <exception cref="PythonException">Thrown when the constructor raises.</exception>
+                        internal static PyObject CliffWalkingJaxEnv(string? render_mode = null) {
+                            using PyObject type = PythonRuntime.Import(Module).GetAttr("CliffWalkingJaxEnv");
+                            using PyObject mode = Oracle.PyConvert.ToPython(render_mode);
+                            using var kwargs = new PyDict();
+                            kwargs["render_mode"] = mode;
+                            return type.Invoke(Array.Empty<PyObject>(), kwargs);
+                        }
+                    }
+
+                    /// <summary>A functional env's functions (a <c>FuncEnv</c> of the tabular envs, jitted or not).</summary>
+                    internal static class FuncEnv {
+                        /// <summary><c>f.initial(rng)</c>.</summary>
+                        /// <param name="f">The functional env.</param>
+                        /// <param name="rng">The key; stays owned by the caller.</param>
+                        /// <returns>A new owned reference to the state.</returns>
+                        /// <exception cref="PythonException">Thrown when the function raises.</exception>
+                        internal static PyObject initial(PyObject f, PyObject rng) {
+                            using PyObject function = f.GetAttr("initial");
+                            return function.Invoke(rng);
+                        }
+
+                        /// <summary><c>f.transition(state, action, rng)</c>.</summary>
+                        /// <param name="f">The functional env.</param>
+                        /// <param name="state">The state; stays owned by the caller.</param>
+                        /// <param name="action">The action; stays owned by the caller.</param>
+                        /// <param name="rng">The key; stays owned by the caller.</param>
+                        /// <returns>A new owned reference to the next state.</returns>
+                        /// <exception cref="PythonException">Thrown when the function raises.</exception>
+                        internal static PyObject transition(PyObject f, PyObject state, PyObject action, PyObject rng) {
+                            using PyObject function = f.GetAttr("transition");
+                            return function.Invoke(state, action, rng);
+                        }
+
+                        /// <summary><c>f.observation(state, rng)</c>.</summary>
+                        /// <param name="f">The functional env.</param>
+                        /// <param name="state">The state; stays owned by the caller.</param>
+                        /// <param name="rng">The key; stays owned by the caller.</param>
+                        /// <returns>A new owned reference to the observation.</returns>
+                        /// <exception cref="PythonException">Thrown when the function raises.</exception>
+                        internal static PyObject observation(PyObject f, PyObject state, PyObject rng) {
+                            using PyObject function = f.GetAttr("observation");
+                            return function.Invoke(state, rng);
+                        }
+
+                        /// <summary><c>f.reward(state, action, next_state, rng)</c>.</summary>
+                        /// <param name="f">The functional env.</param>
+                        /// <param name="state">The state before; stays owned by the caller.</param>
+                        /// <param name="action">The action; stays owned by the caller.</param>
+                        /// <param name="nextState">The state after; stays owned by the caller.</param>
+                        /// <param name="rng">The key; stays owned by the caller.</param>
+                        /// <returns>A new owned reference to the reward.</returns>
+                        /// <exception cref="PythonException">Thrown when the function raises.</exception>
+                        internal static PyObject reward(PyObject f, PyObject state, PyObject action, PyObject nextState, PyObject rng) {
+                            using PyObject function = f.GetAttr("reward");
+                            return function.Invoke(state, action, nextState, rng);
+                        }
+
+                        /// <summary><c>f.terminal(state, rng)</c>.</summary>
+                        /// <param name="f">The functional env.</param>
+                        /// <param name="state">The state; stays owned by the caller.</param>
+                        /// <param name="rng">The key; stays owned by the caller.</param>
+                        /// <returns>A new owned reference to the flag.</returns>
+                        /// <exception cref="PythonException">Thrown when the function raises.</exception>
+                        internal static PyObject terminal(PyObject f, PyObject state, PyObject rng) {
+                            using PyObject function = f.GetAttr("terminal");
+                            return function.Invoke(state, rng);
+                        }
+                    }
+
+                    /// <summary>A tabular JAX env's attributes (on the unwrapped env): <c>FunctionalJaxEnv</c>'s state and key.</summary>
+                    internal static class FunctionalJaxEnv {
+                        /// <summary><c>env.state = value</c>: injects a state.</summary>
+                        /// <param name="env">The unwrapped env.</param>
+                        /// <param name="value">The state; stays owned by the caller (the env keeps its own reference).</param>
+                        /// <exception cref="PythonException">Thrown when the assignment fails.</exception>
+                        internal static void state(PyObject env, PyObject value) => env.SetAttr("state", value);
+
+                        /// <summary><c>env.rng = value</c>: replaces the key the next call splits.</summary>
+                        /// <param name="env">The unwrapped env.</param>
+                        /// <param name="value">The key; stays owned by the caller (the env keeps its own reference).</param>
+                        /// <exception cref="PythonException">Thrown when the assignment fails.</exception>
+                        internal static void rng(PyObject env, PyObject value) => env.SetAttr("rng", value);
+
+                        /// <summary><c>env.func_env</c>: the functional env the env drives (jitted).</summary>
+                        /// <param name="env">The unwrapped env.</param>
+                        /// <returns>A new owned reference.</returns>
+                        /// <exception cref="PythonException">Thrown when the attribute is missing.</exception>
+                        internal static PyObject func_env(PyObject env) => env.GetAttr("func_env");
+                    }
+                }
+
                 /// <summary><c>gymnasium.envs.mujoco</c>.</summary>
                 internal static class mujoco {
                     /// <summary><c>gymnasium.envs.mujoco.utils</c>: the state vectors Gymnasium's MuJoCo tests compare.</summary>
@@ -3516,6 +3716,91 @@ namespace Gym.Tests.Parity {
             internal static string __version__ {
                 get {
                     using PyObject value = PythonRuntime.Import("mujoco").GetAttr("__version__");
+                    return value.As<string>();
+                }
+            }
+        }
+
+        /// <summary>JAX, which Gymnasium's tabular JAX envs run on (DR-122): its version, and the random functions the envs draw with.</summary>
+        internal static class jax {
+            /// <summary><c>jax.__version__</c>.</summary>
+            /// <exception cref="PythonException">Thrown when the import or lookup fails.</exception>
+            internal static string __version__ {
+                get {
+                    using PyObject value = PythonRuntime.Import("jax").GetAttr("__version__");
+                    return value.As<string>();
+                }
+            }
+
+            /// <summary><c>jax.config.jax_threefry_partitionable</c>: on by default since JAX 0.5, the setting Gym.NET's keys follow.</summary>
+            /// <exception cref="PythonException">Thrown when the import or lookup fails.</exception>
+            internal static bool threefry_partitionable {
+                get {
+                    using PyObject config = PythonRuntime.Import("jax").GetAttr("config");
+                    using PyObject value = config.GetAttr("jax_threefry_partitionable");
+                    return value.IsTrue();
+                }
+            }
+
+            /// <summary><c>jax.numpy</c>: the conversion the module functions' eager calls need (a NumPy hand has no <c>.at</c>).</summary>
+            internal static class numpy {
+                /// <summary><c>jax.numpy.asarray(x)</c>: a JAX array of a NumPy one, same dtype (64-bit dtypes as jit converts them).</summary>
+                /// <param name="x">The array; stays owned by the caller.</param>
+                /// <returns>A new owned reference to the JAX array.</returns>
+                /// <exception cref="PythonException">Thrown when JAX cannot hold the value.</exception>
+                internal static PyObject asarray(PyObject x) {
+                    using PyObject function = PythonRuntime.Import("jax.numpy").GetAttr("asarray");
+                    return function.Invoke(x);
+                }
+            }
+
+            /// <summary><c>jax.random</c>: legacy keys, splits and draws, the oracle of the envs' inlined <c>JaxRandom</c>.</summary>
+            internal static class random {
+                /// <summary><c>jax.random.PRNGKey(seed)</c>: a legacy uint32 <c>(2,)</c> key.</summary>
+                /// <param name="seed">The seed, a Python int.</param>
+                /// <returns>A new owned reference to the key.</returns>
+                /// <exception cref="PythonException">Thrown for a seed JAX refuses (beyond int64: <c>OverflowError</c>).</exception>
+                internal static PyObject PRNGKey(PyObject seed) {
+                    using PyObject function = PythonRuntime.Import("jax.random").GetAttr("PRNGKey");
+                    return function.Invoke(seed);
+                }
+
+                /// <summary><c>jax.random.split(key, num)</c>: <paramref name="num"/> new keys as a uint32 <c>(num, 2)</c> array.</summary>
+                /// <param name="key">The key.</param>
+                /// <param name="num">How many keys.</param>
+                /// <returns>A new owned reference to the keys.</returns>
+                /// <exception cref="PythonException">Thrown for an invalid key, with JAX's message.</exception>
+                internal static PyObject split(PyObject key, int num) {
+                    using PyObject function = PythonRuntime.Import("jax.random").GetAttr("split");
+                    using var count = new PyInt(num);
+                    return function.Invoke(key, count);
+                }
+
+                /// <summary><c>jax.random.randint(key, (count,), minval, maxval)</c>: int32 draws.</summary>
+                /// <param name="key">The key.</param>
+                /// <param name="count">How many values.</param>
+                /// <param name="minval">The inclusive lower bound.</param>
+                /// <param name="maxval">The exclusive upper bound.</param>
+                /// <returns>A new owned reference to the int32 array.</returns>
+                /// <exception cref="PythonException">Thrown for an invalid key, with JAX's message.</exception>
+                internal static PyObject randint(PyObject key, int count, int minval, int maxval) {
+                    using PyObject function = PythonRuntime.Import("jax.random").GetAttr("randint");
+                    using var length = new PyInt(count);
+                    using var shape = new PyTuple(new PyObject[] { length });
+                    using var low = new PyInt(minval);
+                    using var high = new PyInt(maxval);
+                    return function.Invoke(key, shape, low, high);
+                }
+            }
+        }
+
+        /// <summary>Flax, whose <c>flax.struct</c> Gymnasium's JAX Blackjack imports (DR-122): its version.</summary>
+        internal static class flax {
+            /// <summary><c>flax.__version__</c>.</summary>
+            /// <exception cref="PythonException">Thrown when the import or lookup fails.</exception>
+            internal static string __version__ {
+                get {
+                    using PyObject value = PythonRuntime.Import("flax").GetAttr("__version__");
                     return value.As<string>();
                 }
             }

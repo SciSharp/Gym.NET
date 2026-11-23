@@ -30,8 +30,10 @@ namespace Gym.Tests.Envs.Registration {
         private static HashSet<string> BuiltInIds() {
             GymEnvironments.Register();
             Assembly environments = typeof(CartPoleEnv).Assembly;
-            // Ids other tests register live in namespaces ("test/..."); the built-in ones have none.
-            return EnvRegistry.Registry.Where(pair => !pair.Key.Contains('/') && pair.Value.EntryPoint is Type type && type.Assembly == environments)
+            // Ids other tests register live in namespaces ("test/..."); the built-in ones have none but Gymnasium's own
+            // "tabular/" (its JAX envs, DR-121).
+            return EnvRegistry.Registry.Where(pair => (!pair.Key.Contains('/') || pair.Key.StartsWith("tabular/", StringComparison.Ordinal))
+                                                      && pair.Value.EntryPoint is Type type && type.Assembly == environments)
                 .Select(pair => pair.Key).ToHashSet(StringComparer.Ordinal);
         }
 
@@ -42,16 +44,23 @@ namespace Gym.Tests.Envs.Registration {
             HashSet<string> values = Constants().Values.ToHashSet(StringComparer.Ordinal);
             CollectionAssert.AreEquivalent(ids.OrderBy(id => id, StringComparer.Ordinal).ToList(), values.OrderBy(id => id, StringComparer.Ordinal).ToList(),
                 $"missing constants: {string.Join(", ", ids.Except(values))}; constants of no built-in id: {string.Join(", ", values.Except(ids))}");
-            Assert.AreEqual(39, values.Count, "the 39 ids, Pusher-v4 included (it refuses at construction, as Gymnasium's does)");
+            Assert.AreEqual(41, values.Count, "the 41 ids, Pusher-v4 included (it refuses at construction, as Gymnasium's does) and the two tabular JAX envs");
         }
 
-        /// <summary>Each constant is named after its id: the hyphen dropped and the version's <c>v</c> capitalised.</summary>
+        /// <summary>
+        ///     Each constant is named after its id: the hyphen dropped and the version's <c>v</c> capitalised, a namespace's slash
+        ///     dropped and its first letter capitalised (<c>tabular/CliffWalking-v0</c> is <c>TabularCliffWalkingV0</c>).
+        /// </summary>
         [TestMethod]
         public void EachConstant_IsNamedAfterItsId() {
             foreach ((string name, string id) in Constants()) {
                 int dash = id.LastIndexOf("-v", StringComparison.Ordinal);
                 Assert.IsTrue(dash > 0, $"{id} has a version");
-                Assert.AreEqual(id.Substring(0, dash) + "V" + id.Substring(dash + 2), name, $"the constant for {id}");
+                string stem = id.Substring(0, dash);
+                int slash = stem.IndexOf('/');
+                if (slash >= 0)
+                    stem = char.ToUpperInvariant(stem[0]) + stem.Substring(1, slash - 1) + stem.Substring(slash + 1);
+                Assert.AreEqual(stem + "V" + id.Substring(dash + 2), name, $"the constant for {id}");
             }
         }
 

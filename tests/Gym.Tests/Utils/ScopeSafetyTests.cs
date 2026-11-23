@@ -63,6 +63,7 @@ namespace Gym.Tests.Utils {
         private static readonly string[] BuiltInIds = {
             "CartPole-v0", "CartPole-v1", "MountainCar-v0", "MountainCarContinuous-v0", "Pendulum-v1", "Acrobot-v1",
             "Blackjack-v1", "FrozenLake-v1", "FrozenLake8x8-v1", "CliffWalking-v1", "CliffWalkingSlippery-v1", "Taxi-v4",
+            "tabular/Blackjack-v0", "tabular/CliffWalking-v0",
             "LunarLander-v3", "LunarLanderContinuous-v3", "BipedalWalker-v3", "BipedalWalkerHardcore-v3", "CarRacing-v3",
             "Ant-v4", "Ant-v5", "HalfCheetah-v4", "HalfCheetah-v5", "Hopper-v4", "Hopper-v5", "Humanoid-v4", "Humanoid-v5",
             "HumanoidStandup-v4", "HumanoidStandup-v5", "InvertedDoublePendulum-v4", "InvertedDoublePendulum-v5",
@@ -101,7 +102,7 @@ namespace Gym.Tests.Utils {
             string family = id.Split('-')[0];
             string[] modes = family switch {
                 "CartPole" or "MountainCar" or "MountainCarContinuous" or "Pendulum" or "Acrobot" or "Blackjack" or "LunarLander" or "LunarLanderContinuous"
-                    or "BipedalWalker" or "BipedalWalkerHardcore" => new[] { "rgb_array" },
+                    or "BipedalWalker" or "BipedalWalkerHardcore" or "tabular/Blackjack" or "tabular/CliffWalking" => new[] { "rgb_array" },
                 "FrozenLake" or "FrozenLake8x8" or "CliffWalking" or "CliffWalkingSlippery" or "Taxi" => new[] { "ansi", "rgb_array" },
                 "CarRacing" => new[] { "rgb_array", "state_pixels" },
                 _ => new[] { "rgb_array", "depth_array", "rgbd_tuple" },

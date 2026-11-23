@@ -9,8 +9,9 @@ using NumSharp;
 namespace Gym.Tests.Gymnasium.Functional {
     /// <summary>Gymnasium's functional API tests (<c>tests/functional/test_functional.py</c>), run against <see cref="FuncEnv"/>.</summary>
     /// <remarks>
-    ///     <c>test_func_jax_env.py</c> and the JAX Blackjack and CliffWalking tests need JAX, which Gym.NET has no counterpart
-    ///     for (DR-36).
+    ///     The JAX Blackjack and CliffWalking tests have their own files (<see cref="TestJaxBlackjack"/>,
+    ///     <see cref="TestJaxCliffwalking"/>), the envs' JAX parts inlined (DR-121); <c>test_func_jax_env.py</c> drives phys2d's
+    ///     CartPole and Pendulum, which Gym.NET does not register (Gymnasium skips the whole module on its CI too).
     ///     Reference: <see href="https://github.com/Farama-Foundation/Gymnasium/blob/8ba8c3a63bb4e000b7f33923f43d292acac07be1/tests/functional/test_functional.py">tests/functional/test_functional.py</see>.
     /// </remarks>
     [TestClass]

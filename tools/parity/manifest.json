@@ -19,7 +19,9 @@
     "pygame.sdl": "2.32.10",
     "box2d.version": "2.3.10",
     "opencv.version": "4.13.0",
-    "mujoco.version": "4.0.0"
+    "mujoco.version": "4.0.0",
+    "jax.version": "0.12.1",
+    "flax.version": "0.12.12"
   },
   "referencePlatform": "win-x64"
 }

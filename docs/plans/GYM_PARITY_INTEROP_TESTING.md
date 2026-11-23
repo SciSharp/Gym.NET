@@ -53,6 +53,8 @@ A pinned venv, created by `tools/parity/setup_venv.{ps1,sh}` from `tools/parity/
 | pygame-ce | 2.5.8 (SDL 2.32.10) | Rasterizer oracle; Gymnasium only sets a floor (`>=2.1.3`), so the pin matters |
 | box2d | 2.3.10 | Gymnasium's pin for Python < 3.14 |
 | mujoco | per port plan D6 | Native physics |
+| jax, jaxlib | 0.12.1 | Gymnasium's tabular JAX envs, `tabular/Blackjack-v0` and `tabular/CliffWalking-v0` (DR-122): the oracle of the random functions and jit's arithmetic Gym.NET writes in C# (DR-121) |
+| flax | 0.12.12 | Imported by `gymnasium/envs/tabular/blackjack.py` (`flax.struct.dataclass` for `BlackJackParams`) |
 | cloudpickle, typing-extensions, farama-notifications | Gymnasium runtime deps | |
 
 **Gymnasium itself is imported from `refs/Gymnasium` via `sys.path`, never pip-installed.** An editable install would write build artifacts into the submodule, and a wheel could drift from the pinned SHA.

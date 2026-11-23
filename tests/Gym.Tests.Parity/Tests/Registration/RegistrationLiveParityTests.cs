@@ -6,6 +6,7 @@ using Gym.Envs.Registration;
 using Gym.Spaces;
 using Gym.Tests.Parity.Interop;
 using Gym.Tests.Parity.Oracle;
+using Gym.Tests.Parity.Pair;
 using Gym.Tests.Parity.Session;
 using Gym.Tests.Parity.Tests.Envs;
 using Gym.Utils;
@@ -95,7 +96,22 @@ namespace Gym.Tests.Parity.Tests.Registration {
         [DataRow("FrozenLake8x8-v1")]
         [DataRow("CliffWalking-v1")]
         [DataRow("CliffWalkingSlippery-v1")]
-        public void Make_ToyText_StackAndSpecs_MatchGymnasium(string id) {
+        public void Make_ToyText_StackAndSpecs_MatchGymnasium(string id) => AssertStackAndSpecsSame(id);
+
+        /// <summary>
+        ///     The tabular JAX ids (DR-121): <c>str(make(id))</c>, <c>OrderEnforcing</c> alone, and the printed specs of the stack
+        ///     and of the unwrapped env (a namespaced id, no limit, <c>disable_env_checker=True</c>).
+        /// </summary>
+        /// <param name="id">The id.</param>
+        [TestMethod]
+        [DataRow("tabular/Blackjack-v0")]
+        [DataRow("tabular/CliffWalking-v0")]
+        public void Make_Tabular_StackAndSpecs_MatchGymnasium(string id) => AssertStackAndSpecsSame(id);
+
+        /// <summary>Compares <c>str(make(id))</c> and the printed specs of the stack and of the unwrapped env.</summary>
+        /// <param name="id">The id.</param>
+        /// <exception cref="ParityException">Thrown at the first difference.</exception>
+        private static void AssertStackAndSpecsSame(string id) {
             using PyRef python = PyRef.Of(() => Python.gymnasium.make(id));
             using IEnv dotnet = Gymnasium.Make(id);
 

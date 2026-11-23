@@ -47,6 +47,7 @@ namespace Gym.Tests.Parity.Tests.Envs {
             "CartPole-v0", "CartPole-v1", "MountainCar-v0", "MountainCarContinuous-v0", "Pendulum-v1", "Acrobot-v1",
             "LunarLander-v3", "LunarLanderContinuous-v3", "BipedalWalker-v3", "BipedalWalkerHardcore-v3", "CarRacing-v3",
             "FrozenLake-v1", "FrozenLake8x8-v1", "CliffWalking-v1", "CliffWalkingSlippery-v1", "Taxi-v4", "Blackjack-v1",
+            "tabular/Blackjack-v0", "tabular/CliffWalking-v0",
         };
 
         /// <summary>
@@ -237,8 +238,9 @@ namespace Gym.Tests.Parity.Tests.Envs {
                 frames.Add(viewer.Last ?? throw new AssertFailedException($"{id}: Gym.NET showed no frame by {made}."));
             }
 
-            var kwargs = new Dictionary<string, object?> { ["render_mode"] = "human", ["viewer_factory"] = (EnvViewerFactory)viewer.Factory };
-            using (IEnv env = Gymnasium.Make(id, kwargs)) {
+            // Make's viewer factory (DR-89) reaches the env's constructor when the env renders human itself, and the
+            // HumanRendering wrapper make applies when it renders rgb_array only (the tabular JAX envs), as Gymnasium's make does.
+            using (IEnv env = Gymnasium.Make(id, "human", viewer.Factory)) {
                 Release(env.Reset(seed));
                 Grab($"reset(seed={seed})");
                 env.ActionSpace.Seed(seed);
@@ -338,7 +340,8 @@ namespace Gym.Tests.Parity.Tests.Envs {
         /// </summary>
         /// <param name="id">The env.</param>
         private void SkipClassicOffReferencePlatform(string id) {
-            if (IsToyText(id))
+            // The tabular JAX envs compute in integers and exact float32 sums, as the toy_text ones do: no C runtime math.
+            if (IsToyText(id) || id.StartsWith("tabular/", StringComparison.Ordinal))
                 return;
             SkipOffReferencePlatform(IsBox2D(id) ? "Box2D's sinf/cosf"
                                      : Array.IndexOf(MujocoIds, id) >= 0 ? "MuJoCo 4.0.0's win-x64 arithmetic"

@@ -6,6 +6,7 @@ using System.Threading;
 using Gym.Environments.Envs.Box2D;
 using Gym.Environments.Envs.Classic;
 using Gym.Environments.Envs.MuJoCo;
+using Gym.Environments.Envs.Tabular;
 using Gym.Environments.Envs.ToyText;
 using Gym.Envs;
 using Gym.Envs.Registration;
@@ -31,7 +32,8 @@ namespace Gym.Environments {
     ///     Ids register in Gymnasium's order as their phases port them: classic_control's (CartPole-v0/v1, MountainCar-v0,
     ///     MountainCarContinuous-v0, Pendulum-v1, Acrobot-v1), box2d's (LunarLander-v3, LunarLanderContinuous-v3,
     ///     BipedalWalker-v3, BipedalWalkerHardcore-v3, CarRacing-v3), toy_text's (Blackjack-v1,
-    ///     FrozenLake-v1, FrozenLake8x8-v1, CliffWalking-v1, CliffWalkingSlippery-v1, Taxi-v4) and mujoco's 22 (Reacher,
+    ///     FrozenLake-v1, FrozenLake8x8-v1, CliffWalking-v1, CliffWalkingSlippery-v1, Taxi-v4), tabular's JAX envs
+    ///     (tabular/Blackjack-v0, tabular/CliffWalking-v0, without the passive checker as Gymnasium registers them) and mujoco's 22 (Reacher,
     ///     Pusher, InvertedPendulum, InvertedDoublePendulum, HalfCheetah, Hopper, Swimmer, Walker2d, Ant, Humanoid and
     ///     HumanoidStandup, each v4 and v5; Pusher-v4 refuses at construction, as Gymnasium's does on MuJoCo 3 and later).
     ///     CartPole's two register <c>CartPoleVectorEnv</c> as their vectorized entry point.
@@ -104,6 +106,13 @@ namespace Gym.Environments {
             EnvRegistry.Register("CliffWalkingSlippery-v1", typeof(CliffWalkingEnv), kwargs: new CliffWalkingEnvOptions { IsSlippery = true });
             // Gymnasium registers reward_threshold=8, an int; Gym.NET's thresholds are float64 like its rewards, so the spec prints 8.0.
             EnvRegistry.Register("Taxi-v4", typeof(TaxiEnv), rewardThreshold: 8, maxEpisodeSteps: 200);
+
+            // Tabular
+            // ----------------------------------------
+            // Gymnasium's JAX envs, their JAX parts inlined (DR-121): no step limit, no passive checker.
+
+            EnvRegistry.Register("tabular/Blackjack-v0", typeof(BlackJackJaxEnv), disableEnvChecker: true);
+            EnvRegistry.Register("tabular/CliffWalking-v0", typeof(CliffWalkingJaxEnv), disableEnvChecker: true);
 
             // MuJoCo
             // ----------------------------------------

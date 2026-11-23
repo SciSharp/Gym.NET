@@ -37,6 +37,14 @@ mujoco==4.0.0
 imageio==2.38.1
 packaging==26.0
 pillow==13.0.0
+# The oracle of the tabular JAX envs (DR-121, DR-122): Gymnasium's tabular/Blackjack-v0 and tabular/CliffWalking-v0 run on
+# JAX, and Blackjack's cards come from JAX's threefry keys, which Gym.NET follows as JAX 0.12.1 computes them with its
+# default jax_threefry_partitionable=True (a re-pin that changes the PRNG fails those cells, as a NumPy re-pin changing
+# PCG64 would). jaxlib must equal jax. flax is there because gymnasium/envs/tabular/blackjack.py imports flax.struct;
+# with its dependencies (orbax, tensorstore, google-cloud) the venv grows by about 520 MB and 55 packages (measured).
+jax==0.12.1
+jaxlib==0.12.1
+flax==0.12.12
 # Gymnasium's own runtime dependencies (pyproject.toml, "dependencies"). cloudpickle and typing-extensions are the
 # versions on the reference machine. farama-notifications is not installed there (gymnasium/__init__.py imports it
 # inside try/except, and it only prints release notices), so it is pinned to its latest release, 0.0.6; it never

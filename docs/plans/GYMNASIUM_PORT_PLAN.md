@@ -316,6 +316,7 @@ Gym.NET is Apache-2.0; ported code keeps Gymnasium's MIT notice. Add `THIRD-PART
 - Gymnasium (MIT)
 - Box2D (zlib)
 - MuJoCo (Apache-2.0)
+- JAX (Apache-2.0: the random functions and jit's arithmetic the tabular JAX envs compute, DR-121)
 - OpenCV (Apache-2.0, `INTER_AREA` port)
 - SDL_gfx (zlib, `gfxdraw` algorithms)
 - pygame-ce (LGPL-2.1), if its `draw` code is ported (decision D4)
