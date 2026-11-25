@@ -166,7 +166,7 @@ NumSharp.Lite reference ([migrating from 0.2](https://github.com/SciSharp/Gym.NE
   through `play` and, for MuJoCo, Gymnasium's mouse and key controls.
 - **Your own environments** - write an `Env<TObs, TAct>`, register it and check it with Gymnasium's checkers. See
   [Creating custom environments](https://github.com/SciSharp/Gym.NET/blob/master/docs/guides/creating_custom_environments.md).
-- **Faster than Gymnasium** - per step, from `x1.4` (CartPole) to `x14.4` (Acrobot) in the nine environments measured. See
+- **Faster than Gymnasium** - per step, from `x1.9` (CarRacing) to `x48.3` (Pendulum) in the nine environments measured. See
   [Performance](#performance).
 
 ## Example
@@ -213,20 +213,23 @@ machine. The ratio is Gym.NET's steps divided by Gymnasium's: `x2` is twice Gymn
 
 | Family | Environment | Gymnasium (steps/s) | Gym.NET (steps/s) | Ratio | Gym.NET allocates per step |
 |---|---|---:|---:|---:|---:|
-| classic_control | Acrobot | 11,696 | 168,049 | x14.4 | 4,019 B |
-| | Pendulum | 12,930 | 48,601 | x3.8 | 11,088 B |
-| | MountainCar | 43,440 | 145,364 | x3.3 | 3,192 B |
-| | CartPole | 65,464 | 93,898 | x1.4 | 3,266 B |
-| toy_text | Taxi | 36,414 | 164,917 | x4.5 | 4,681 B |
-| | FrozenLake | 59,436 | 213,280 | x3.6 | 4,283 B |
-| box2d | BipedalWalker | 2,499 | 9,024 | x3.6 | 35,071 B |
-| | CarRacing | 74 | 164 | x2.2 | 3,631,032 B |
-| | LunarLander | 12,503 | 19,744 | x1.6 | 8,993 B |
+| classic_control | Pendulum | 8,202 | 396,405 | x48.3 | 1,249 B |
+| | Acrobot | 9,337 | 167,022 | x17.9 | 4,060 B |
+| | MountainCar | 25,335 | 235,340 | x9.3 | 3,199 B |
+| | CartPole | 36,519 | 233,393 | x6.4 | 3,262 B |
+| toy_text | FrozenLake | 31,299 | 199,458 | x6.4 | 4,284 B |
+| | Taxi | 25,615 | 146,906 | x5.7 | 4,690 B |
+| box2d | BipedalWalker | 2,609 | 9,878 | x3.8 | 2,651 B |
+| | LunarLander | 12,085 | 37,290 | x3.1 | 4,886 B |
+| | CarRacing | 115 | 222 | x1.9 | 8,931 B |
 
-Measured 2026-11-11, before the MuJoCo environments landed, with net10.0 Release builds against Gymnasium v1.4.0 on CPython
-3.12.12 (NumPy 2.4.2, pygame-ce 2.5.8, Box2D 2.3.10): five rounds of Gym.NET and four of Gymnasium, interleaved, medians.
-Single runs strayed up to 25% from the median and the machine's load moves the absolute numbers, so the ratio is the steadier
-figure. Only these nine environments are measured. The method, the CarRacing and LunarLander profiles and the table are in
+Measured 2026-11-25 on a quiet Linux machine (Intel Xeon E5-2690 v2, a 2013 CPU without AVX2 or FMA), each process
+pinned to two cores whose hyperthreads stayed idle: net10.0 Release builds on .NET 10.0.15 against Gymnasium v1.4.0 on
+CPython 3.12.16 (NumPy 2.4.2, pygame-ce 2.5.8, Box2D 2.3.10), five rounds of Gym.NET and four of Gymnasium, interleaved,
+medians of `benchmark_step` after a 2-second warm-up; the bytes are the managed allocations of the same loop over 2,000
+steps. Single runs stayed within 7.3% of their median. A faster CPU moves the absolute numbers, so the ratio is the
+steadier figure. Only these nine environments are measured. The method, the earlier measurement (2026-11-11, on
+Windows), the profiles and where each step's bytes went are in
 [the code review](https://github.com/SciSharp/Gym.NET/blob/master/docs/plans/CSHARP_CODE_REVIEW.md#4-measurements).
 
 ## What is in 1.0

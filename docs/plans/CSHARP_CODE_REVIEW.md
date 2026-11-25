@@ -32,7 +32,9 @@ surface.** Ranked by value:
    of a step in `smoothscale` and allocated 7.1 MB a step; unrolling the shrink's four channels (identical output) and
    reusing its buffers (R2, R3) make it 1.6× faster at 3.6 MB a step, 2.2× Gymnasium's speed. *Corrected:* the first
    edition found Box2D 3× slower than Gymnasium and an inlining fix 6× faster (R1); both came from Debug builds of the
-   libraries, and R1 is withdrawn.
+   libraries, and R1 is withdrawn. *Since (round 44, 2026-11-24/25, §4):* CarRacing allocates 8.9 KB a step,
+   BipedalWalker 2.7 KB and Pendulum 1.2 KB; re-measured on the worker machine, Gym.NET steps 1.9× (CarRacing) to 48×
+   (Pendulum) Gymnasium's speed.
 2. **Public surface for 2.0.** 21 public types left from 0.2, six used by nothing and fifteen reachable only through
    the obsolete legacy API's `Dict` (69 of the core build's 71 warnings), a delegate named like an interface
    (`IEnvironmentViewerFactoryDelegate`), an `async` factory every caller blocks on, and ImageSharp's `Image` in the
@@ -291,8 +293,39 @@ TraceEvent: before, `Box.Sample`'s NumSharp temporaries (`UnmanagedStorage`, `Ar
 `int[]`, `b2Body[]`, `b2Velocity[]` and `b2Position[]` scratch, and CarRacing's `uint[]` surfaces. CarRacing's 10,956 left
 are mostly its score's text rendered again when it changes (about every ten steps, or at a new tile), two track
 generations in the 2,000 steps (a reset at the time limit), and NumSharp's own bookkeeping when arrays are released.
-The five unchanged rows sample `Discrete` actions, whose 2.3 KB a call was outside the maintainer's three. Steps a second
-are re-measured on the worker machine (DR-147); until then the table above is the reference PC's of 2026-11-11.
+The five unchanged rows sample `Discrete` actions, whose 2.3 KB a call was outside the maintainer's three.
+
+**Round 44: steps a second, on the worker machine (2026-11-25).** DR-147 re-measured the README's table; the reference PC
+was busy with another project's benchmark, so it ran on the worker machine (the maintainer's "commit now measure on worker
+machine"): Intel Xeon E5-2690 v2 (Ivy Bridge, no AVX2 or FMA), Linux (Proxmox VE 9.2's kernel 7.0.14), idle (every
+process behind an idle gate of three 1-s windows under 5 % busy and the guests under half a CPU, which never waited more
+than 3 s; the guests stayed under 4.0 % of one CPU throughout). Both Gym.NET builds, `6b7defe` and `cb8f29f`, were
+published framework-dependent for linux-x64 from `git archive`s (each library hashed against its snapshot's `bin/Release`)
+and run on .NET 10.0.15; Gymnasium v1.4.0 on CPython 3.12.16 with NumPy 2.4.2, pygame-ce 2.5.8 and Box2D 2.3.10. Each
+process was pinned to CPUs 2,3 (two physical cores, their hyperthread siblings 12 and 13 idle: one core for the main
+thread, one for .NET's JIT and GC, or Python's and NumPy's helper threads): five rounds of each Gym.NET
+build and four of Gymnasium, interleaved with the order rotating every round, `benchmark_step` for 5 s after a 2-s warm-up
+in the same env; medians. Single runs stayed within 7.3 % of their median (Gymnasium's within 3.0 %).
+
+| Env | Gym.NET steps/s | Gymnasium steps/s | Ratio | Before round 44 steps/s | After ÷ before | Gym.NET bytes/step |
+|---|---:|---:|---:|---:|---:|---:|
+| Pendulum | 396,405 | 8,202 | 48.3× faster | 42,465 | 9.33× | 1,249 |
+| Acrobot | 167,022 | 9,337 | 17.9× faster | 159,499 | 1.05× | 4,060 |
+| MountainCar | 235,340 | 25,335 | 9.3× faster | 224,392 | 1.05× | 3,199 |
+| CartPole | 233,393 | 36,519 | 6.4× faster | 222,572 | 1.05× | 3,262 |
+| FrozenLake | 199,458 | 31,299 | 6.4× faster | 193,181 | 1.03× | 4,284 |
+| Taxi | 146,906 | 25,615 | 5.7× faster | 143,439 | 1.02× | 4,690 |
+| BipedalWalker | 9,878 | 2,609 | 3.8× faster | 7,679 | 1.29× | 2,651 |
+| LunarLander | 37,290 | 12,085 | 3.1× faster | 37,210 | 1.00× | 4,886 |
+| CarRacing | 222 | 115 | 1.9× faster | 197 | 1.13× | 8,931 |
+
+Pendulum stepped nine times as fast once its sampler stopped allocating: `Box.Sample`'s NumSharp temporaries were most of
+its time as well as its bytes. BipedalWalker gained 1.29× and CarRacing 1.13×, where the 2026-11-11 run on the i9 had
+measured R2 and R3 at 1.6×. The other rows are unchanged code (1.00-1.05×, inside the runs' spread). The ratios differ
+from the i9's of 2026-11-11 (table above): another CPU, another OS, and Gymnasium's own spread on that day (its CartPole
+moved from 95,558 to 65,464 steps/s with the load). The bytes are the worker's run of the same loop; the round 44 table
+above has the i9's, within a few hundred bytes of these (sampled actions are unseeded, so episodes differ). The results,
+gate and load logs are in the worker's `/mnt/drive2/data/gymnet-bench/results/table-20261125`.
 
 ## 5. Suggested order
 
