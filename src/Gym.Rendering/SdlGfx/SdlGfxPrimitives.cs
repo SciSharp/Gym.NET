@@ -30,7 +30,9 @@
  * filled_polygon, aacircle, filled_circle, hline and vline reach; specialized to 32-bit surfaces without an alpha mask
  * (the XRGB8888 surfaces Gymnasium renders on); surface locking dropped (there is nothing to lock); and aligned with the
  * copy of this file that pygame-ce 2.5.8 bundles, which differs from 2.0.26 in aaellipseColor (no "od" overdraw term)
- * and in _aalineColor (the error adjustment is shifted as an unsigned value). It is not the original software.
+ * and in _aalineColor (the error adjustment is shifted as an unsigned value). The polygon functions take their vertices
+ * as spans and keep the fill's crossings on the stack instead of in a global buffer (Gym.NET, 2026-11-24). It is not the
+ * original software.
  */
 
 using System;
@@ -58,6 +60,12 @@ namespace Gym.Rendering.SdlGfx {
     ///     <para>Reference: <see href="https://github.com/pygame-community/pygame-ce/blob/2.5.8/src_c/SDL_gfx/SDL_gfxPrimitives.c">src_c/SDL_gfx/SDL_gfxPrimitives.c</see> (as vendored by pygame-ce 2.5.8).</para>
     /// </remarks>
     internal static class SdlGfxPrimitives {
+        /// <summary>
+        ///     The most vertices <see cref="FilledPolygonColor"/> keeps its row crossings for on the stack (256 bytes); SDL_gfx
+        ///     keeps them in one global buffer it grows, which no allocation per call reproduces best.
+        /// </summary>
+        private const int StackCrossingLimit = 64;
+
         /// <summary>Anti-aliasing bits: the weight of an anti-aliased pixel is the top 8 bits of the error accumulator.</summary>
         private const int AAbits = 8;
 
@@ -454,7 +462,7 @@ namespace Gym.Rendering.SdlGfx {
         /// <param name="vy">The vertices' rows.</param>
         /// <param name="color">The colour, <c>0xRRGGBBAA</c>.</param>
         /// <returns>0, or -1 for fewer than 3 vertices.</returns>
-        internal static int AapolygonColor(Surface dst, short[] vx, short[] vy, uint color) {
+        internal static int AapolygonColor(Surface dst, ReadOnlySpan<short> vx, ReadOnlySpan<short> vy, uint color) {
             if (dst.Width == 0 || dst.Height == 0)
                 return 0;
             int n = vx.Length;
@@ -478,15 +486,17 @@ namespace Gym.Rendering.SdlGfx {
         /// <param name="vy">The vertices' rows.</param>
         /// <param name="color">The colour, <c>0xRRGGBBAA</c>.</param>
         /// <returns>0, or -1 for fewer than 3 vertices.</returns>
-        internal static int FilledPolygonColor(Surface dst, short[] vx, short[] vy, uint color) {
+        internal static int FilledPolygonColor(Surface dst, ReadOnlySpan<short> vx, ReadOnlySpan<short> vy, uint color) {
             if (dst.Width == 0 || dst.Height == 0)
                 return 0;
             int n = vx.Length;
             if (n < 3)
                 return -1;
 
-            // The C code keeps one growable global buffer of n ints; a fresh one is equivalent (every read follows a write).
-            var polyInts = new int[n];
+            // The C code keeps one growable global buffer of n ints; any buffer of n is equivalent (every read of a row's
+            // crossings follows its write). On the stack for the polygons envs draw, so a fill allocates nothing; on the
+            // heap past StackCrossingLimit vertices.
+            Span<int> polyInts = n <= StackCrossingLimit ? stackalloc int[StackCrossingLimit] : new int[n];
             int miny = vy[0], maxy = vy[0];
             for (int i = 1; i < n; i++) {
                 if (vy[i] < miny)
@@ -554,11 +564,13 @@ namespace Gym.Rendering.SdlGfx {
         ///     produce; reproducing the runtime's algorithm makes even those rows identical. Rows with more than 8 crossings
         ///     (only self-intersecting polygons have them) use a plain sort, identical whenever the comparator is consistent.
         /// </remarks>
-        private static void SortCrossings(int[] values, int count) {
+        private static void SortCrossings(Span<int> values, int count) {
             if (count < 2)
                 return;
             if (count > 8) {
-                Array.Sort(values, 0, count, Comparer<int>.Create(static (a, b) => unchecked(a - b)));
+                // .NET's introsort with the same wrapping comparison Array.Sort was given before (the same algorithm, so the
+                // same order even where the comparison is inconsistent); the static lambda's delegate is cached.
+                values.Slice(0, count).Sort(static (a, b) => unchecked(a - b));
                 return;
             }
 

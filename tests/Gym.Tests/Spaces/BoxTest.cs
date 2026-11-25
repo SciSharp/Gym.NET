@@ -202,5 +202,62 @@ namespace Gym.Tests.Spaces
             Assert.AreEqual("Box.sample cannot be provided a probability mask, actual value: [1. 1. 1.]",
                 Assert.ThrowsExactly<Gym.Exceptions.Error>(() => box.Sample(probability: ones)).Message);
         }
+
+        /// <summary>
+        ///     DR-146's fast path draws what NumSharp's <c>uniform</c> over the same bounds draws from the same seed, bit for
+        ///     bit, in float64 and float32 (rounded once, as <c>astype</c> rounds), over many consecutive samples, so the
+        ///     generator advances alike; the parity suite compares the same draws against Gymnasium's.
+        /// </summary>
+        [TestMethod]
+        public void Sample_Bounded_DrawsNumSharpsUniform()
+        {
+            foreach (DType dtype in new[] { np.float64, np.float32 })
+            {
+                bool wide = dtype.typecode == NPTypeCode.Double;
+                // Subnormal, huge, zero-width and signed-zero ranges; float32 cannot hold ±1e300, so its box keeps the rest.
+                double[] low = wide ? new[] { -2.0, 0.0, -1e300, 5.25, -0.0 } : new[] { -2.0, 0.0, 5.25, -0.0 };
+                double[] high = wide ? new[] { 2.0, 1e-310, 1e300, 5.25, 0.0 } : new[] { 2.0, 1e-30, 5.25, 0.0 };
+                // Bounds given in the box's own dtype, so no precision warning is raised.
+                using NDArray lowGiven = wide ? np.array(low) : np.array(Array.ConvertAll(low, v => (float)v));
+                using NDArray highGiven = wide ? np.array(high) : np.array(Array.ConvertAll(high, v => (float)v));
+                using var box = new Box(lowGiven, highGiven, dtype: dtype);
+                box.Seed(2026);
+                (Generator expected, _) = Gym.Utils.Seeding.NpRandom(2026);
+                using NDArray lowBound = box.Low.astype(np.float64), highBound = box.High.astype(np.float64);
+                for (int i = 0; i < 200; i++)
+                {
+                    using NDArray sample = box.Sample();
+                    using NDArray draws = expected.uniform(lowBound, highBound, new Shape(low.Length));
+                    using NDArray cast = draws.astype(dtype);
+                    // Raw bytes, so a signed zero or a last bit counts (a value comparison calls -0.0 and 0.0 equal).
+                    CollectionAssert.AreEqual(cast.Unsafe.ReadOnlyBytes().ToArray(), sample.Unsafe.ReadOnlyBytes().ToArray(), $"{dtype.name} sample {i}");
+                }
+            }
+        }
+
+        /// <summary>
+        ///     A range <c>uniform</c> refuses still raises its own error (DR-146): the fast path checks every bounded range before
+        ///     the first draw and leaves an infinite, NaN or sign-bit range to NumSharp's <c>uniform</c>, as it was. Such ranges
+        ///     only arise by writing into <see cref="Box.Low"/> or <see cref="Box.High"/>, which keeps the entry bounded.
+        /// </summary>
+        [TestMethod]
+        public void Sample_RangeUniformRefuses_RaisesUniformsError()
+        {
+            using var infinite = new Box(-1.0, 1.0, new Shape(3), np.float32);
+            infinite.Low.SetAtIndex(float.NegativeInfinity, 1);
+            Assert.AreEqual("Range exceeds valid bounds", Assert.ThrowsExactly<OverflowError>(() => infinite.Sample()).Message);
+
+            using var nan = new Box(-1.0, 1.0, new Shape(3), np.float64);
+            nan.High.SetAtIndex(double.NaN, 0);
+            Assert.AreEqual("Range exceeds valid bounds", Assert.ThrowsExactly<OverflowError>(() => nan.Sample()).Message);
+
+            using var inverted = new Box(-1.0, 1.0, new Shape(3), np.float64);
+            inverted.Low.SetAtIndex(5.0, 2);
+            Assert.AreEqual("high - low < 0", Assert.ThrowsExactly<ValueError>(() => inverted.Sample()).Message);
+
+            // low 0.0 and high -0.0 pass the constructor (0.0 > -0.0 is false), but high - low is -0.0, whose sign bit uniform refuses.
+            using var negativeZero = new Box(0.0, -0.0, new Shape(2), np.float64);
+            Assert.AreEqual("high - low < 0", Assert.ThrowsExactly<ValueError>(() => negativeZero.Sample()).Message);
+        }
     }
 }

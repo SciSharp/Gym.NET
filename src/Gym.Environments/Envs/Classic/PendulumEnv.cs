@@ -290,7 +290,10 @@ namespace Gym.Environments.Envs.Classic {
             newthdot = PyMath.Clip(newthdot, -MaxSpeed, MaxSpeed);
             double newth = th + newthdot * dt;
 
-            _state = new[] { newth, newthdot };
+            // self.state = np.array([newth, newthdot]), written into the env's own two-element array: _state is never
+            // handed out (State reads and assignments copy it), and the unpacking above proved it holds exactly two values.
+            state[0] = newth;
+            state[1] = newthdot;
 
             if (RenderMode == "human")
                 Render();
@@ -500,10 +503,24 @@ namespace Gym.Environments.Envs.Classic {
 
         /// <summary><c>_get_obs()</c>: the new float32 array <c>[cos θ, sin θ, θ̇]</c>, the float64 values rounded to nearest.</summary>
         /// <returns>The observation; the caller owns it.</returns>
+        /// <remarks>
+        ///     Written straight into a new array, with no <see langword="float"/>[] in between: every step returns one, so the
+        ///     intermediate was a step's garbage. The array is fully written before it is returned, so it is allocated unzeroed.
+        /// </remarks>
         private NDArray Observation() {
             double theta = _state![0], thetadot = _state[1];
-            float[] observation = { (float)Math.Cos(theta), (float)Math.Sin(theta), (float)thetadot };
-            return np.array(observation);
+            var observation = new NDArray(np.float32, ObservationShape, fillZeros: false);
+            Span<float> values = observation.Unsafe.Span<float>();
+            values[0] = (float)Math.Cos(theta);
+            values[1] = (float)Math.Sin(theta);
+            values[2] = (float)thetadot;
+            return observation;
         }
+
+        /// <summary>
+        ///     The observation's shape <c>(3,)</c>, one instance for every observation: NumSharp's shapes are immutable and
+        ///     arrays share them by design, so each step's array needs no shape of its own.
+        /// </summary>
+        private static readonly Shape ObservationShape = new Shape(3);
     }
 }

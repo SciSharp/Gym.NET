@@ -140,6 +140,38 @@ namespace Gym.Tests.Envs.Box2D {
             }
         }
 
+        /// <summary>
+        ///     DR-145's recorded deviation, pinned: <see cref="CarRacingEnv.Surf"/> is the env's one live 1000×800 surface, where
+        ///     Gymnasium's <c>env.surf</c> is a new surface per render (<c>self.surf = pygame.Surface(...)</c>, then
+        ///     <c>pygame.transform.flip</c>). It is <see langword="null"/> before the first render, the same object after every
+        ///     step, redrawn in place by each render, and <see langword="null"/> again once the env is disposed (the
+        ///     maintainer's "which clears on dispose").
+        /// </summary>
+        [TestMethod]
+        public void Surf_IsTheLiveCanvas_AndClearsOnDispose() {
+            var env = new CarRacingEnv();
+            try {
+                Assert.IsNull(env.Surf, "No frame before the first render, as Gymnasium's self.surf is None.");
+                env.Reset(7).Observation.Dispose();
+                Surface? first = env.Surf;
+                Assert.IsNotNull(first, "The reset's own step renders the first observation.");
+                Assert.AreEqual((CarRacingEnv.WindowW, CarRacingEnv.WindowH), (first.Width, first.Height));
+                byte[] before = first.ToRgbBytes();
+
+                // Full gas for a second of simulated time: the first second zooms in, so every frame differs from the last.
+                using NDArray gas = np.array(new[] { 0f, 1f, 0f });
+                for (int i = 0; i < CarRacingEnv.Fps; i++)
+                    env.Step(gas).Observation.Dispose();
+
+                Assert.AreSame(first, env.Surf, "One surface for the env's life (DR-144's in-place flip).");
+                CollectionAssert.AreNotEqual(before, first.ToRgbBytes(), "Each render redraws the held surface in place.");
+            } finally {
+                env.Dispose();
+            }
+
+            Assert.IsNull(env.Surf, "Dispose drops the canvas, so Surf reads null.");
+        }
+
         /// <summary>A key event as the interactive viewers post it: the type and pygame's <c>key</c> attribute.</summary>
         /// <param name="type">KeyDown or KeyUp.</param>
         /// <param name="key">The key code.</param>

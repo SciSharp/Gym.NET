@@ -16,8 +16,9 @@
 * 3. This notice may not be removed or altered from any source distribution.
 */
 // Altered source version (Gym.NET, 2026-11-10): Box2D/Dynamics/Contacts/b2ContactSolver.h and b2ContactSolver.cpp of
-// pybox2d 2.3.10's bundled Box2D 2.3.0, translated to C#. The constraint arrays are managed arrays (C++ takes them from
-// the stack allocator); the B2_DEBUG_SOLVER postconditions are left out, as the C++ build compiles them out.
+// pybox2d 2.3.10's bundled Box2D 2.3.0, translated to C#. The constraint arrays are managed arrays that an island's
+// solver keeps and reuses from solve to solve (Gym.NET, 2026-11-24; C++ takes them from the stack allocator each time);
+// the B2_DEBUG_SOLVER postconditions are left out, as the C++ build compiles them out.
 using System.Runtime.CompilerServices;
 using static Gym.Box2D.b2Math;
 using static Gym.Box2D.b2Settings;
@@ -230,7 +231,14 @@ namespace Gym.Box2D {
     ///     The contact solver of an island: sequential impulses with friction first, a 2x2 block solver for two-point
     ///     manifolds (total enumeration, after Dirk Gregorius), and sequential position correction.
     /// </summary>
-    /// <remarks>Reference: <see href="https://github.com/pybox2d/pybox2d/blob/ed9d7b04f7099a15984c727dbce46c13abd64409/Box2D/Dynamics/Contacts/b2ContactSolver.cpp">Box2D/Dynamics/Contacts/b2ContactSolver.cpp</see>.</remarks>
+    /// <remarks>
+    ///     <para>
+    ///     C++ builds a solver on the stack for each island and takes its constraint arrays from the world's stack allocator.
+    ///     Here an island keeps one solver and calls <see cref="Initialize"/> for each solve, so the arrays are allocated
+    ///     once and grow only when an island has more contacts than any before it (see <see cref="Initialize"/>).
+    ///     </para>
+    ///     <para>Reference: <see href="https://github.com/pybox2d/pybox2d/blob/ed9d7b04f7099a15984c727dbce46c13abd64409/Box2D/Dynamics/Contacts/b2ContactSolver.cpp">Box2D/Dynamics/Contacts/b2ContactSolver.cpp</see>.</para>
+    /// </remarks>
     internal sealed class b2ContactSolver {
         /// <summary>The step.</summary>
         public b2TimeStep m_step;
@@ -241,10 +249,10 @@ namespace Gym.Box2D {
         /// <summary>The island's velocities.</summary>
         public b2Velocity[] m_velocities;
 
-        /// <summary>The position constraints.</summary>
+        /// <summary>The position constraints; only the first <see cref="m_count"/> belong to the current solve (the array is reused).</summary>
         public b2ContactPositionConstraint[] m_positionConstraints;
 
-        /// <summary>The velocity constraints.</summary>
+        /// <summary>The velocity constraints; only the first <see cref="m_count"/> belong to the current solve (the array is reused).</summary>
         public b2ContactVelocityConstraint[] m_velocityConstraints;
 
         /// <summary>The contacts.</summary>
@@ -253,14 +261,51 @@ namespace Gym.Box2D {
         /// <summary>The number of contacts.</summary>
         public int m_count;
 
+        /// <summary>
+        ///     An empty solver for an island to keep and <see cref="Initialize"/> for each solve; it holds no constraints until
+        ///     then.
+        /// </summary>
+        public b2ContactSolver() {
+            m_positionConstraints = System.Array.Empty<b2ContactPositionConstraint>();
+            m_velocityConstraints = System.Array.Empty<b2ContactVelocityConstraint>();
+            m_positions = System.Array.Empty<b2Position>();
+            m_velocities = System.Array.Empty<b2Velocity>();
+            m_contacts = System.Array.Empty<b2Contact>();
+        }
+
         /// <summary>Builds the position-independent parts of the constraints, warm-start impulses scaled by the step ratio.</summary>
         /// <param name="def">The contacts, positions, velocities and step.</param>
         /// <exception cref="NumSharp.AssertionError">Thrown for a contact without manifold points.</exception>
-        public b2ContactSolver(in b2ContactSolverDef def) {
+        public b2ContactSolver(in b2ContactSolverDef def) : this() => Initialize(def);
+
+        /// <summary>
+        ///     C++'s constructor, on a solver that may have solved before: takes the island's contacts, positions, velocities
+        ///     and step, and builds the position-independent parts of the constraints, warm-start impulses scaled by the step
+        ///     ratio.
+        /// </summary>
+        /// <param name="def">The contacts, positions, velocities and step.</param>
+        /// <exception cref="NumSharp.AssertionError">Thrown for a contact without manifold points.</exception>
+        /// <remarks>
+        ///     The constraint arrays are kept from solve to solve and doubled when an island has more contacts than they hold, so
+        ///     a world stepping the same scene allocates them once instead of every solve (C++ takes them from its stack
+        ///     allocator each time). The constraints this solve uses are cleared first: below, a manifold of one point leaves the
+        ///     second point of its constraint untouched, and a fresh array held zeros there, so the reused one must too for the
+        ///     solve to see exactly what it saw before.
+        /// </remarks>
+        public void Initialize(in b2ContactSolverDef def) {
             m_step = def.step;
             m_count = def.count;
-            m_positionConstraints = new b2ContactPositionConstraint[m_count];
-            m_velocityConstraints = new b2ContactVelocityConstraint[m_count];
+            if (m_positionConstraints.Length < m_count) {
+                // Both arrays always have the same length; doubling keeps a slowly growing contact count from reallocating
+                // on every solve.
+                int capacity = System.Math.Max(m_count, m_positionConstraints.Length * 2);
+                m_positionConstraints = new b2ContactPositionConstraint[capacity];
+                m_velocityConstraints = new b2ContactVelocityConstraint[capacity];
+            } else {
+                System.Array.Clear(m_positionConstraints, 0, m_count);
+                System.Array.Clear(m_velocityConstraints, 0, m_count);
+            }
+
             m_positions = def.positions;
             m_velocities = def.velocities;
             m_contacts = def.contacts;

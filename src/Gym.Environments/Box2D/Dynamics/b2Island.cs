@@ -16,8 +16,9 @@
 * 3. This notice may not be removed or altered from any source distribution.
 */
 // Altered source version (Gym.NET, 2026-11-10): Box2D/Dynamics/b2Island.h and b2Island.cpp of pybox2d 2.3.10's bundled
-// Box2D 2.3.0, translated to C#. The arrays are managed (C++ takes them from the stack allocator); the profile timers are
-// left out.
+// Box2D 2.3.0, translated to C#. The arrays are managed (C++ takes them from the stack allocator); since 2026-11-24 a
+// world keeps its islands and their arrays from step to step (Reset), as the stack allocator keeps its block, instead of
+// allocating them on every step. The profile timers are left out.
 using static Gym.Box2D.b2Math;
 using static Gym.Box2D.b2Settings;
 
@@ -27,18 +28,26 @@ namespace Gym.Box2D {
     ///     with damping, then velocity iterations (joints before contacts), position integration with the translation and
     ///     rotation caps, position iterations, and sleeping.
     /// </summary>
-    /// <remarks>Reference: <see href="https://github.com/pybox2d/pybox2d/blob/ed9d7b04f7099a15984c727dbce46c13abd64409/Box2D/Dynamics/b2Island.cpp">Box2D/Dynamics/b2Island.cpp</see>.</remarks>
+    /// <remarks>
+    ///     <para>
+    ///     A world keeps two islands for its whole life, one for the discrete solve and one for time-of-impact sub-steps, and
+    ///     <see cref="Reset"/>s them each step: C++ builds an island on the stack every step over arrays from the world's stack
+    ///     allocator, which keeps that memory between steps, and allocating them here instead cost BipedalWalker about 9 KB a
+    ///     step. The arrays may be longer than the capacities; every loop runs to a count, as C++'s do.
+    ///     </para>
+    ///     <para>Reference: <see href="https://github.com/pybox2d/pybox2d/blob/ed9d7b04f7099a15984c727dbce46c13abd64409/Box2D/Dynamics/b2Island.cpp">Box2D/Dynamics/b2Island.cpp</see>.</para>
+    /// </remarks>
     internal sealed class b2Island {
         /// <summary>The listener told about post-solve impulses.</summary>
         public b2ContactListener? m_listener;
 
-        /// <summary>The bodies.</summary>
+        /// <summary>The bodies; the first <see cref="m_bodyCount"/> belong to the island, the rest are left from earlier ones.</summary>
         public b2Body[] m_bodies;
 
-        /// <summary>The contacts.</summary>
+        /// <summary>The contacts; the first <see cref="m_contactCount"/> belong to the island.</summary>
         public b2Contact[] m_contacts;
 
-        /// <summary>The joints.</summary>
+        /// <summary>The joints; the first <see cref="m_jointCount"/> belong to the island.</summary>
         public b2Joint[] m_joints;
 
         /// <summary>The solver positions, one per body.</summary>
@@ -46,6 +55,9 @@ namespace Gym.Box2D {
 
         /// <summary>The solver velocities, one per body.</summary>
         public b2Velocity[] m_velocities;
+
+        /// <summary>The contact solver this island reuses from solve to solve (C++ builds one on the stack each time).</summary>
+        private readonly b2ContactSolver m_contactSolver = new b2ContactSolver();
 
         /// <summary>The number of bodies.</summary>
         public int m_bodyCount;
@@ -86,6 +98,54 @@ namespace Gym.Box2D {
 
             m_velocities = new b2Velocity[m_bodyCapacity];
             m_positions = new b2Position[m_bodyCapacity];
+        }
+
+        /// <summary>
+        ///     Readies a kept island for a new step as the constructor readies a new one: the capacities and the listener as
+        ///     given, no bodies, contacts or joints, each array grown when it is shorter than its capacity.
+        /// </summary>
+        /// <param name="bodyCapacity">The maximum number of bodies.</param>
+        /// <param name="contactCapacity">The maximum number of contacts.</param>
+        /// <param name="jointCapacity">The maximum number of joints.</param>
+        /// <param name="listener">The contact listener, or null.</param>
+        /// <remarks>
+        ///     The capacities, not the arrays' lengths, bound <see cref="Add(b2Body)"/> and the time-of-impact island's search,
+        ///     so a reused island refuses and stops exactly where a new one of these capacities would. An array grows to at
+        ///     least twice its length, so a world whose body or contact count creeps up does not reallocate every step.
+        ///     Nothing is cleared: every solve writes each position, velocity and slot before reading it.
+        /// </remarks>
+        public void Reset(int bodyCapacity, int contactCapacity, int jointCapacity, b2ContactListener? listener) {
+            m_bodyCapacity = bodyCapacity;
+            m_contactCapacity = contactCapacity;
+            m_jointCapacity = jointCapacity;
+            m_bodyCount = 0;
+            m_contactCount = 0;
+            m_jointCount = 0;
+
+            m_listener = listener;
+
+            if (m_bodies.Length < bodyCapacity) {
+                int length = System.Math.Max(bodyCapacity, m_bodies.Length * 2);
+                m_bodies = new b2Body[length];
+                m_velocities = new b2Velocity[length];
+                m_positions = new b2Position[length];
+            }
+
+            if (m_contacts.Length < contactCapacity)
+                m_contacts = new b2Contact[System.Math.Max(contactCapacity, m_contacts.Length * 2)];
+            if (m_joints.Length < jointCapacity)
+                m_joints = new b2Joint[System.Math.Max(jointCapacity, m_joints.Length * 2)];
+        }
+
+        /// <summary>
+        ///     Drops the references a finished step left in the body, contact and joint slots, so bodies a later reset destroys
+        ///     are not kept alive by a slot no island reads again. Nothing in C++ needs this: its slots are raw pointers into
+        ///     the stack allocator's block.
+        /// </summary>
+        public void ReleaseReferences() {
+            System.Array.Clear(m_bodies);
+            System.Array.Clear(m_contacts);
+            System.Array.Clear(m_joints);
         }
 
         /// <summary>Empties the island for the next one.</summary>
@@ -177,7 +237,9 @@ namespace Gym.Box2D {
             contactSolverDef.positions = m_positions;
             contactSolverDef.velocities = m_velocities;
 
-            var contactSolver = new b2ContactSolver(contactSolverDef);
+            // C++'s b2ContactSolver contactSolver(&contactSolverDef), on the island's kept solver.
+            b2ContactSolver contactSolver = m_contactSolver;
+            contactSolver.Initialize(contactSolverDef);
             contactSolver.InitializeVelocityConstraints();
 
             if (step.warmStarting)
@@ -315,7 +377,9 @@ namespace Gym.Box2D {
             contactSolverDef.step = subStep;
             contactSolverDef.positions = m_positions;
             contactSolverDef.velocities = m_velocities;
-            var contactSolver = new b2ContactSolver(contactSolverDef);
+            // C++'s b2ContactSolver contactSolver(&contactSolverDef), on the island's kept solver.
+            b2ContactSolver contactSolver = m_contactSolver;
+            contactSolver.Initialize(contactSolverDef);
 
             // Solve position constraints.
             for (int i = 0; i < subStep.positionIterations; ++i) {

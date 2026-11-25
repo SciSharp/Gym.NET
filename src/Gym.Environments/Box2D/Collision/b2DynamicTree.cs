@@ -272,7 +272,9 @@ namespace Gym.Box2D {
         /// <param name="callback">The callback; returning false stops the query.</param>
         /// <param name="aabb">The query box.</param>
         public void Query<T>(T callback, in b2AABB aabb) where T : Ib2TreeQueryCallback {
-            b2GrowableStack stack = new b2GrowableStack(256);
+            // C++'s b2GrowableStack<int32, 256> holds its first 256 slots in this frame; so does this one, so a query
+            // allocates nothing (a callback that queries again gets a stack of its own).
+            b2GrowableStack stack = new b2GrowableStack(stackalloc int[256]);
             stack.Push(m_root);
 
             while (stack.GetCount() > 0) {
@@ -327,7 +329,9 @@ namespace Gym.Box2D {
                 segmentAABB.upperBound = b2Max(p1, t);
             }
 
-            b2GrowableStack stack = new b2GrowableStack(256);
+            // The ray's node stack in this frame, as C++'s b2GrowableStack<int32, 256>: BipedalWalker casts ten lidar rays a
+            // step, which allocated a 1 KB array each while the stack lived on the heap.
+            b2GrowableStack stack = new b2GrowableStack(stackalloc int[256]);
             stack.Push(m_root);
 
             while (stack.GetCount() > 0) {

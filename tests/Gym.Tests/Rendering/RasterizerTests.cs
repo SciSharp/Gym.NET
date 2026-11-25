@@ -95,6 +95,74 @@ namespace Gym.Tests.Rendering {
             Assert.AreEqual(new Color(1, 1, 1), surface.GetAt(0, 0), "The source is unchanged.");
         }
 
+        /// <summary>
+        ///     DR-144's in-place flip gives exactly the pixels <see cref="Transform.Flip"/> gives in a new surface, for every flag
+        ///     combination, on odd and even heights, a single row and column, an empty surface, a row wider than the stack
+        ///     scratch (the rented path) and a surface with per-pixel alpha, whose alpha bytes it keeps.
+        /// </summary>
+        [TestMethod]
+        public void FlipInPlace_GivesFlipsPixels() {
+            var random = new Random(138);
+            var sizes = new[] { (1, 1), (5, 4), (7, 5), (1, 9), (9, 1), (0, 3), (3, 0), (2100, 3), (1000, 800) };
+            foreach ((int width, int height) in sizes) {
+                foreach (bool alpha in new[] { false, true }) {
+                    foreach ((bool flipX, bool flipY) in new[] { (false, false), (true, false), (false, true), (true, true) }) {
+                        Surface source = RandomSurface(random, width, height, alpha);
+                        Surface expected = Transform.Flip(source, flipX, flipY);
+                        Transform.FlipInPlace(source, flipX, flipY);
+                        string label = $"{width}x{height} alpha={alpha} flipX={flipX} flipY={flipY}";
+                        Assert.AreEqual(expected.HasAlpha, source.HasAlpha, label);
+                        CollectionAssert.AreEqual(expected.Pixels, source.Pixels, label);
+                    }
+                }
+            }
+
+            Assert.ThrowsExactly<ArgumentNullException>(() => Transform.FlipInPlace(null!, false, true));
+        }
+
+        /// <summary>
+        ///     DR-144's shrink into a kept surface gives exactly <see cref="Transform.Smoothscale"/>'s pixels, whatever the
+        ///     destination held before (it is filled with noise first), across shrinking, equal and one-row sizes, with and
+        ///     without alpha; it refuses a destination of the other alpha kind, a growing size and a null surface.
+        /// </summary>
+        [TestMethod]
+        public void SmoothscaleInto_GivesSmoothscalesPixels() {
+            var random = new Random(1380);
+            var cases = new[] { (1000, 800, 96, 96), (1000, 800, 600, 400), (37, 23, 5, 7), (16, 16, 16, 16), (40, 1, 13, 1), (9, 9, 0, 4) };
+            foreach ((int sw, int sh, int dw, int dh) in cases) {
+                foreach (bool alpha in new[] { false, true }) {
+                    Surface source = RandomSurface(random, sw, sh, alpha);
+                    Surface expected = Transform.Smoothscale(source, dw, dh);
+                    Surface destination = RandomSurface(random, dw, dh, alpha);
+                    Transform.SmoothscaleInto(source, destination);
+                    CollectionAssert.AreEqual(expected.Pixels, destination.Pixels, $"{sw}x{sh} -> {dw}x{dh} alpha={alpha}");
+                }
+            }
+
+            var opaque = new Surface(8, 8);
+            Assert.ThrowsExactly<ArgumentException>(() => Transform.SmoothscaleInto(opaque, new Surface(4, 4, hasAlpha: true)));
+            Assert.ThrowsExactly<NotSupportedException>(() => Transform.SmoothscaleInto(opaque, new Surface(9, 4)));
+            Assert.ThrowsExactly<ArgumentNullException>(() => Transform.SmoothscaleInto(opaque, null!));
+            Assert.ThrowsExactly<ArgumentNullException>(() => Transform.SmoothscaleInto(null!, opaque));
+        }
+
+        /// <summary>A surface of random pixel words, in the word form its kind keeps (<c>0x00RRGGBB</c> opaque, <c>0xAARRGGBB</c> with alpha).</summary>
+        /// <param name="random">The generator.</param>
+        /// <param name="width">The width.</param>
+        /// <param name="height">The height.</param>
+        /// <param name="alpha">Whether the surface has per-pixel alpha.</param>
+        /// <returns>The surface.</returns>
+        private static Surface RandomSurface(Random random, int width, int height, bool alpha) {
+            var surface = new Surface(width, height, alpha);
+            uint[] pixels = surface.Pixels;
+            for (int i = 0; i < pixels.Length; i++) {
+                uint word = (uint)random.Next() ^ ((uint)random.Next() << 16);
+                pixels[i] = alpha ? word : word & 0x00FFFFFF;
+            }
+
+            return surface;
+        }
+
         /// <summary><c>blit</c> copies an opaque surface, clipped to the destination.</summary>
         [TestMethod]
         public void Blit_CopiesClipped() {

@@ -17,8 +17,9 @@
 */
 // Altered source version (Gym.NET, 2026-11-10): Box2D/Collision/b2BroadPhase.h and b2BroadPhase.cpp of pybox2d
 // 2.3.10's bundled Box2D 2.3.0, translated to C#. The move and pair buffers are managed arrays grown by doubling; the
-// pair sort is Array.Sort under b2PairLessThan's order, which yields the same sequence as std::sort because equal pairs
-// are identical; the templated client callback is the Ib2PairCallback interface.
+// pair sort is .NET's introsort under b2PairLessThan's order (a span sort with a kept delegate since 2026-11-24), which
+// yields the same sequence as std::sort because equal pairs are identical; the templated client callback is the
+// Ib2PairCallback interface.
 using System;
 using System.Collections.Generic;
 using static Gym.Box2D.b2Math;
@@ -166,8 +167,9 @@ namespace Gym.Box2D {
             // Reset move buffer
             m_moveCount = 0;
 
-            // Sort the pair buffer to expose duplicates.
-            Array.Sort(m_pairBuffer, 0, m_pairCount, b2PairComparer.Instance);
+            // Sort the pair buffer to expose duplicates. A span sort with the kept delegate: Array.Sort with an IComparer
+            // wraps the comparer's Compare in a new delegate on every call (once a step); the order is the same.
+            m_pairBuffer.AsSpan(0, m_pairCount).Sort(b2PairComparer.LessThan);
 
             // Send the pairs back to the client.
             int pairIndex = 0;
@@ -262,6 +264,12 @@ namespace Gym.Box2D {
         private sealed class b2PairComparer : IComparer<b2Pair> {
             /// <summary>The comparer.</summary>
             public static readonly b2PairComparer Instance = new b2PairComparer();
+
+            /// <summary>
+            ///     <see cref="Compare"/> as one delegate made once, for span sorts: a sort given the comparer itself builds this
+            ///     delegate anew on every call.
+            /// </summary>
+            public static readonly Comparison<b2Pair> LessThan = Instance.Compare;
 
             /// <summary>Compares two pairs by proxyIdA, then proxyIdB.</summary>
             /// <param name="pair1">The first pair.</param>

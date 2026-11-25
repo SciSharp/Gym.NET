@@ -46,6 +46,16 @@
     <!-- Gym for the Python built-in semantics the primitives' argument conversion needs (Gym.Utils.PyBuiltins). -->
     <ProjectReference Include="..\Gym\Gym.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The envs reach the in-place helpers pygame has no public counterpart for (Transform.FlipInPlace,
+         Transform.SmoothscaleInto), so a frame drawn every step reuses its surfaces without growing this package's public
+         API (the maintainer's decision DR-144). Both packages ship together at one version; keep these internals stable
+         within a major version, since a user can pair a newer Gym.NET.Rendering with an older Gym.NET.Environments. -->
+    <InternalsVisibleTo Include="Gym.Environments" />
+    <!-- The unit tests check those helpers against their public counterparts (Flip, Smoothscale) pixel for pixel, on paths
+         no env takes (a horizontal flip, a row wider than the stack scratch, an alpha surface). -->
+    <InternalsVisibleTo Include="Gym.Tests" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- ImageSharp decodes the PNG assets Image.Load reads (pygame.image.load). Same line as src/Gym: the last Apache-2.0

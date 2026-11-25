@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using NumSharp;
 
@@ -60,19 +61,34 @@ namespace Gym.Rendering {
             if (points.Count < 3)
                 throw new ValueError("points argument must contain more than 2 points");
             int count = points.Count;
-            var xs = new int[count];
-            var ys = new int[count];
-            for (int i = 0; i < count; i++) {
-                xs[i] = PyInt(points[i].X);
-                ys[i] = PyInt(points[i].Y);
-            }
+            // The truncated vertices on the stack for any polygon an env draws (CarRacing's car and indicators every frame),
+            // rented beyond StackPolygonLimit; pygame's C code holds them in a buffer it frees after the call.
+            int[]? rented = null;
+            Span<int> buffer = count <= StackPolygonLimit ? stackalloc int[2 * StackPolygonLimit] : (rented = ArrayPool<int>.Shared.Rent(2 * count));
+            try {
+                Span<int> xs = buffer.Slice(0, count), ys = buffer.Slice(count, count);
+                for (int i = 0; i < count; i++) {
+                    (double x, double y) = points[i];
+                    xs[i] = PyInt(x);
+                    ys[i] = PyInt(y);
+                }
 
-            uint mapped = color.Mapped;
-            if (count == 3)
-                FillTriangle(surface, mapped, xs, ys);
-            else
-                FillPolygon(surface, mapped, xs, ys);
+                uint mapped = color.Mapped;
+                if (count == 3)
+                    FillTriangle(surface, mapped, xs, ys);
+                else
+                    FillPolygon(surface, mapped, xs, ys);
+            } finally {
+                if (rented is not null)
+                    ArrayPool<int>.Shared.Return(rented);
+            }
         }
+
+        /// <summary>
+        ///     The most vertices <see cref="Polygon"/> keeps on the stack (two rows of 64 ints, then 64 crossings: 768 bytes);
+        ///     larger polygons rent. Every Gymnasium polygon has at most 8.
+        /// </summary>
+        private const int StackPolygonLimit = 64;
 
         /// <summary>
         ///     <c>pygame.draw.circle(surface, color, center, radius)</c>, filled (width 0): the pixels of a circle of the
@@ -215,7 +231,7 @@ namespace Gym.Rendering {
         /// <param name="mapped">The pixel word.</param>
         /// <param name="xs">The truncated x of each vertex.</param>
         /// <param name="ys">The truncated y of each vertex.</param>
-        private static void FillPolygon(Surface surface, uint mapped, int[] xs, int[] ys) {
+        private static void FillPolygon(Surface surface, uint mapped, ReadOnlySpan<int> xs, ReadOnlySpan<int> ys) {
             int count = xs.Length;
             int miny = ys[0], maxy = ys[0];
             for (int i = 1; i < count; i++) {
@@ -235,7 +251,8 @@ namespace Gym.Rendering {
                 return;
             }
 
-            var crossings = new int[count];
+            // At most one crossing per edge and row; on the stack for any polygon Polygon keeps on the stack.
+            Span<int> crossings = count <= StackPolygonLimit ? stackalloc int[StackPolygonLimit] : new int[count];
             int first = Math.Max(miny, 0), last = Math.Min(maxy, surface.Height - 1);
             for (int y = first; y <= last; y++) {
                 int found = 0;
@@ -265,7 +282,8 @@ namespace Gym.Rendering {
                     }
                 }
 
-                Array.Sort(crossings, 0, found);
+                // Integers under their natural order: any correct sort gives the same sequence.
+                crossings.Slice(0, found).Sort();
                 for (int k = 0; k + 1 < found; k += 2)
                     HLine(surface, mapped, crossings[k], y, crossings[k + 1]);
             }
@@ -287,7 +305,7 @@ namespace Gym.Rendering {
         /// <param name="mapped">The pixel word.</param>
         /// <param name="xs">The truncated x of the three vertices.</param>
         /// <param name="ys">The truncated y of the three vertices.</param>
-        private static void FillTriangle(Surface surface, uint mapped, int[] xs, int[] ys) {
+        private static void FillTriangle(Surface surface, uint mapped, ReadOnlySpan<int> xs, ReadOnlySpan<int> ys) {
             int x0 = xs[0], y0 = ys[0], x1 = xs[1], y1 = ys[1], x2 = xs[2], y2 = ys[2];
             // A stable sort by row: compare-and-swap with strict comparisons keeps tied vertices in their given order.
             if (y1 < y0)

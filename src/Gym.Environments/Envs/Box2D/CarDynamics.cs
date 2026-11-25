@@ -167,6 +167,12 @@ namespace Gym.Environments.Envs.Box2D {
         private List<CarWheel> _wheels = new();
 
         /// <summary>
+        ///     The screen-space points of the mark or polygon <see cref="Draw"/> is drawing, one list reused for all of them (a
+        ///     dozen a frame, every step of CarRacing): cleared before each, and the drawing calls read it and keep nothing.
+        /// </summary>
+        private readonly List<(double X, double Y)> _drawPath = new(8);
+
+        /// <summary>
         ///     Builds the car in a world (Gymnasium's <c>Car(world, init_angle, init_x, init_y)</c>): the hull's four polygons
         ///     (density 1), then each wheel (density 0.1, colliding only with category 1) on a motorized revolute joint limited
         ///     to ±0.4 rad.
@@ -235,7 +241,9 @@ namespace Gym.Environments.Envs.Box2D {
         /// <param name="gas">The throttle.</param>
         public void Gas(double gas) {
             gas = double.IsNaN(gas) ? gas : Math.Min(Math.Max(gas, 0.0), 1.0);
-            foreach (CarWheel w in _wheels.Skip(2).Take(2)) {
+            // for w in self.wheels[2:4], by index: the same rear wheels in order, without LINQ's two iterators every step.
+            for (int i = 2; i < _wheels.Count && i < 4; i++) {
+                CarWheel w = _wheels[i];
                 double diff = gas - w.Gas;
                 if (diff > 0.1)
                     diff = 0.1; // gradually increase, but stop immediately
@@ -374,25 +382,31 @@ namespace Gym.Environments.Envs.Box2D {
                 return (rotated.X * zoom + translation.X, rotated.Y * zoom + translation.Y);
             }
 
+            // Every mark and polygon of the frame goes through the car's one reused list (see _drawPath).
+            List<(double X, double Y)> path = _drawPath;
             if (drawParticles) {
                 foreach (Particle p in _particles) {
-                    var poly = new List<(double X, double Y)>(p.Poly.Count);
+                    path.Clear();
                     foreach ((double X, double Y) c in p.Poly)
-                        poly.Add(ToScreen(c));
-                    Gym.Rendering.Draw.Lines(surface, p.Color, false, poly, 2);
+                        path.Add(ToScreen(c));
+                    Gym.Rendering.Draw.Lines(surface, p.Color, false, path, 2);
                 }
             }
 
-            var drawlist = new List<(b2Body Body, (double R, double G, double B) Color, CarWheel? Wheel)>();
-            foreach (CarWheel wheel in _wheels)
-                drawlist.Add((wheel.Body, wheel.Color, wheel));
-            drawlist.Add((Hull!, HullColor, null));
-            foreach ((b2Body body, (double R, double G, double B) colorFractions, CarWheel? wheel) in drawlist) {
-                foreach (b2Fixture f in body.Fixtures) {
+            // for obj in self.drawlist (the wheels, then the hull), without building the list each frame: index _wheels.Count
+            // stands for the hull.
+            for (int index = 0; index <= _wheels.Count; index++) {
+                CarWheel? wheel = index < _wheels.Count ? _wheels[index] : null;
+                b2Body body = wheel is null ? Hull! : wheel.Body;
+                (double R, double G, double B) colorFractions = wheel is null ? HullColor : wheel.Color;
+                // obj.fixtures, newest first, walked on the body's own list: the Fixtures facade copies it into a new list.
+                for (b2Fixture? f = body.m_fixtureList; f != null; f = f.m_next) {
                     b2Transform trans = f.Body.Transform;
-                    var path = new List<(double X, double Y)>();
-                    foreach (b2Vec2 v in ((b2PolygonShape)f.Shape).Vertices) {
-                        b2Vec2 world = trans * v;
+                    path.Clear();
+                    // f.shape.vertices, read in place: the Vertices facade copies the first m_count into a new array.
+                    var polygon = (b2PolygonShape)f.Shape;
+                    for (int k = 0; k < polygon.m_count; k++) {
+                        b2Vec2 world = trans * polygon.m_vertices[k];
                         path.Add(ToScreen((world.x, world.y)));
                     }
 
@@ -414,18 +428,22 @@ namespace Gym.Environments.Envs.Box2D {
                         c1 = NpSign(c1);
                     if (s2 > 0)
                         c2 = NpSign(c2);
-                    (double X, double Y)[] whitePoly = {
-                        (-WheelW * Size, +WheelR * c1 * Size), (+WheelW * Size, +WheelR * c1 * Size),
-                        (+WheelW * Size, +WheelR * c2 * Size), (-WheelW * Size, +WheelR * c2 * Size),
-                    };
-                    var stripe = new List<(double X, double Y)>(whitePoly.Length);
-                    foreach ((double X, double Y) local in whitePoly) {
+                    // white_poly's four corners in Gymnasium's order and expressions, transformed one by one into the
+                    // reused list (the polygon above is drawn and done with), instead of a corner array and a new list.
+                    path.Clear();
+                    for (int corner = 0; corner < 4; corner++) {
+                        (double X, double Y) local = corner switch {
+                            0 => (-WheelW * Size, +WheelR * c1 * Size),
+                            1 => (+WheelW * Size, +WheelR * c1 * Size),
+                            2 => (+WheelW * Size, +WheelR * c2 * Size),
+                            _ => (-WheelW * Size, +WheelR * c2 * Size),
+                        };
                         // trans * v of a Python tuple: pybox2d converts it to a float32 vector first.
                         b2Vec2 world = trans * (b2Vec2)local;
-                        stripe.Add(ToScreen((world.x, world.y)));
+                        path.Add(ToScreen((world.x, world.y)));
                     }
 
-                    Gym.Rendering.Draw.Polygon(surface, WheelWhite, stripe);
+                    Gym.Rendering.Draw.Polygon(surface, WheelWhite, path);
                 }
             }
         }

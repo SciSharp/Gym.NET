@@ -263,6 +263,7 @@ env. L3 is §3's reset, dynamics, actions and states with §4's `make`, vector a
 | `AsyncVectorEnv(shared_memory=False)`: a full reset after an episode end clears the pending autoreset, so sync and async agree | Every id under async vectorization | `AsyncVectorEnvLiveParityTests` | DR-42 |
 | A vector coordinate beyond float32 in a pybox2d keyword constructor raises the conversion's own `TypeError`, without pybox2d's prefix; no Gymnasium env passes such a value | The Box2D facade | `Box2DEngineLiveParityTests` | DR-26 |
 | LunarLander's and BipedalWalker's `ContactDetector` classes are private | LunarLander, BipedalWalker | The inventory (by design) | DR-28 |
+| `CarRacingEnv.Surf` (Gymnasium's `env.surf`) is the env's one live 1000×800 surface, redrawn in place by each render and `null` after `Dispose`, where Gymnasium's is a new surface per render; every frame and observation is unchanged | CarRacing-v3 | `CarRacingTests.Surf_IsTheLiveCanvas_AndClearsOnDispose` (unit) | DR-145 |
 
 ## 8. What the envs rest on
 

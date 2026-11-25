@@ -847,29 +847,48 @@ namespace Gym.Box2D {
     }
 
     /// <summary>
-    ///     Box2D's <c>b2GrowableStack&lt;int32, N&gt;</c>: a stack of tree node ids that starts with room for
-    ///     <c>N</c> and doubles when full; the dynamic tree walks with it. Only the order of pushes and pops matters.
+    ///     Box2D's <c>b2GrowableStack&lt;int32, N&gt;</c>: a stack of tree node ids that starts in <c>N</c> slots of its
+    ///     caller's stack frame and moves to a heap array of twice the size each time it fills; the dynamic tree walks with
+    ///     it. Only the order of pushes and pops matters.
     /// </summary>
-    /// <remarks>Reference: <see href="https://github.com/pybox2d/pybox2d/blob/ed9d7b04f7099a15984c727dbce46c13abd64409/Box2D/Common/b2GrowableStack.h">Box2D/Common/b2GrowableStack.h</see>.</remarks>
-    internal struct b2GrowableStack {
-        /// <summary>The storage.</summary>
-        private int[] m_stack;
+    /// <remarks>
+    ///     <para>
+    ///     A <see langword="ref"/> struct over a <see cref="Span{T}"/>, so the first <c>N</c> slots are the caller's
+    ///     <see langword="stackalloc"/>, as C++'s <c>m_array[N]</c> member lives in the caller's frame: a query or a ray cast
+    ///     allocates nothing until a walk needs more than <c>N</c> pending nodes, which a tree of Gymnasium's sizes never does.
+    ///     BipedalWalker's ten lidar rays a step allocated a 1 KB array each before (most of its 23.5 KB a step).
+    ///     </para>
+    ///     <para>
+    ///     Footgun: the stack must not outlive the frame that owns its initial span (the compiler enforces it for a
+    ///     <see langword="stackalloc"/>), and a callback that re-enters the tree gets its own stack, never this one. Reference:
+    ///     <see href="https://github.com/pybox2d/pybox2d/blob/ed9d7b04f7099a15984c727dbce46c13abd64409/Box2D/Common/b2GrowableStack.h">Box2D/Common/b2GrowableStack.h</see>.
+    ///     </para>
+    /// </remarks>
+    internal ref struct b2GrowableStack {
+        /// <summary>The storage: the caller's initial span, then each heap array a growth moved to.</summary>
+        private Span<int> m_stack;
 
         /// <summary>The number of elements on the stack.</summary>
         private int m_count;
 
-        /// <summary>An empty stack with room for <paramref name="capacity"/> elements before it grows.</summary>
-        /// <param name="capacity">The initial capacity (Box2D uses 256).</param>
-        public b2GrowableStack(int capacity) {
-            m_stack = new int[capacity];
+        /// <summary>An empty stack over <paramref name="initial"/>, which it fills before it grows (Box2D uses 256 slots).</summary>
+        /// <param name="initial">The first slots, usually the caller's <c>stackalloc int[256]</c>; must not be empty.</param>
+        public b2GrowableStack(Span<int> initial) {
+            m_stack = initial;
             m_count = 0;
         }
 
-        /// <summary>Pushes an element, doubling the storage when full.</summary>
+        /// <summary>Pushes an element, moving to storage twice as large when full.</summary>
         /// <param name="element">The element.</param>
         public void Push(int element) {
-            if (m_count == m_stack.Length)
-                Array.Resize(ref m_stack, m_stack.Length * 2);
+            if (m_count == m_stack.Length) {
+                // C++'s b2Alloc of twice the capacity and memcpy of the old elements; the old block (the caller's stack
+                // slots, or an earlier heap array the GC now reclaims) is simply no longer used.
+                int[] grown = new int[m_stack.Length * 2];
+                m_stack.CopyTo(grown);
+                m_stack = grown;
+            }
+
             m_stack[m_count] = element;
             ++m_count;
         }

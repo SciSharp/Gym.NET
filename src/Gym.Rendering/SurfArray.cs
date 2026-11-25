@@ -120,10 +120,33 @@ namespace Gym.Rendering {
         /// <param name="surface">The surface.</param>
         /// <returns>A new array the caller owns (dispose it).</returns>
         /// <exception cref="ArgumentNullException">Thrown when <paramref name="surface"/> is <see langword="null"/>.</exception>
+        /// <remarks>
+        ///     The bytes are written straight into the array's own (NumSharp, unmanaged) memory, the same bytes
+        ///     <see cref="Surface.ToRgbBytes"/> returns: an env renders a frame every step (CarRacing its observation), and a
+        ///     managed byte array per frame was garbage the size of the frame, on the large object heap from 288×288 up.
+        /// </remarks>
         public static NDArray ToRgbArray(Surface surface) {
             if (surface is null)
                 throw new ArgumentNullException(nameof(surface));
-            return new NDArray(surface.ToRgbBytes(), new Shape(surface.Height, surface.Width, 3));
+            // Every byte is written below, so the memory is taken unzeroed. An empty surface has no memory to write.
+            var frame = new NDArray(np.uint8, new Shape(surface.Height, surface.Width, 3), fillZeros: false);
+            if (frame.size > 0)
+                CopyRgb(surface, frame.Unsafe.Span<byte>());
+            return frame;
+        }
+
+        /// <summary>The pixels as <c>(height, width, 3)</c> RGB bytes into <paramref name="rgb"/>: <see cref="Surface.ToRgbBytes"/>'s layout without its array.</summary>
+        /// <param name="surface">The surface.</param>
+        /// <param name="rgb">Exactly <c>Height * Width * 3</c> bytes.</param>
+        /// <remarks>A per-pixel alpha is left out, as <c>pixels3d</c> leaves it out.</remarks>
+        private static void CopyRgb(Surface surface, Span<byte> rgb) {
+            uint[] pixels = surface.Pixels;
+            for (int i = 0, j = 0; i < pixels.Length; i++, j += 3) {
+                uint pixel = pixels[i];
+                rgb[j] = (byte)(pixel >> 16);
+                rgb[j + 1] = (byte)(pixel >> 8);
+                rgb[j + 2] = (byte)pixel;
+            }
         }
     }
 }

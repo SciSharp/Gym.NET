@@ -1,5 +1,6 @@
 ﻿#nullable enable
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -222,9 +223,20 @@ namespace Gym.Spaces {
         /// <returns>A new array of <see cref="Shape"/> and <see cref="DType"/>, owned by the caller.</returns>
         /// <exception cref="Error">Thrown when a mask or a probability mask is given, with Gymnasium's message.</exception>
         /// <remarks>
+        ///     <para>
         ///     The generator calls are Gymnasium's, in its order and sizes (one <c>normal</c>, two <c>exponential</c> and one
         ///     <c>uniform</c> call over the entries of each category in C order), and the arithmetic is its float64 arithmetic,
         ///     so a box seeded like Gymnasium's draws the same bits. Reference: <see href="https://github.com/Farama-Foundation/Gymnasium/blob/8ba8c3a63bb4e000b7f33923f43d292acac07be1/gymnasium/spaces/box.py#L399">gymnasium/spaces/box.py</see>.
+        ///     </para>
+        ///     <para>
+        ///     Cost: an env's action space is sampled every step, so the draw allocates little more than the array it returns
+        ///     (about 0.6 KB for a float box, where building it from NumSharp temporaries cost 10.3 KB, most of Pendulum's step).
+        ///     The bounds and masks are read in place, the scratch comes from the stack or a pool, a category with no entries
+        ///     draws nothing (NumPy's empty draw consumes no generator state), the uniform category draws <c>next_double</c>
+        ///     straight from the generator under its lock (NumPy's <c>low + (high - low) * next_double()</c>, unless a range
+        ///     is one <c>uniform</c> refuses: then <c>uniform</c> itself runs and raises), and a float32 or float64 result is
+        ///     written straight into the new array. Integer, bool and float16 boxes take NumSharp's cast as before.
+        ///     </para>
         /// </remarks>
         public override NDArray Sample(object? mask = null, object? probability = null) {
             if (mask is not null)
@@ -234,67 +246,134 @@ namespace Gym.Spaces {
 
             int size = checked((int)Shape.size);
             bool isFloat = DType.kind == 'f';
-            double[] low = ToDoubles(Low);
-            // high = self.high if float else self.high.astype("int64") + 1, so floor() can reach high itself.
-            double[] high = isFloat ? ToDoubles(High) : ToInt64s(High).Select(h => (double)(h + 1)).ToArray();
-            bool[] below = BoundedBelow.ToArray<bool>(), above = BoundedAbove.ToArray<bool>();
 
-            // The four categories, each as its entries' flat indices in C order: Gymnasium's sample[mask] = draws.
-            var unbounded = new List<int>();
-            var upperOnly = new List<int>();
-            var lowerOnly = new List<int>();
-            var bounded = new List<int>();
-            for (int i = 0; i < size; i++) {
-                if (!below[i] && !above[i])
-                    unbounded.Add(i);
-                else if (!below[i] && above[i])
-                    upperOnly.Add(i);
-                else if (below[i] && !above[i])
-                    lowerOnly.Add(i);
-                else
-                    bounded.Add(i);
-            }
+            // Three float64 rows of scratch (low, high, the sample): on the stack for an action-sized box, else rented, so
+            // a step's sample allocates no arrays of its own. np.empty(self.shape) holds float64 garbage NumPy never reads,
+            // and neither does this: every entry belongs to exactly one category below.
+            double[]? rented = null;
+            Span<double> scratch = size <= StackSampleLimit
+                ? stackalloc double[3 * StackSampleLimit]
+                : (rented = ArrayPool<double>.Shared.Rent(checked(3 * size)));
+            try {
+                Span<double> low = scratch.Slice(0, size);
+                Span<double> high = scratch.Slice(size, size);
+                Span<double> sample = scratch.Slice(2 * size, size);
+                ReadDoubles(Low, low);
+                // high = self.high if float else self.high.astype("int64") + 1, so floor() can reach high itself; int64
+                // wraps at its maximum as NumPy's array addition does.
+                if (isFloat) {
+                    ReadDoubles(High, high);
+                } else {
+                    long[] highInts = ToInt64s(High);
+                    for (int i = 0; i < size; i++)
+                        high[i] = (double)unchecked(highInts[i] + 1);
+                }
 
-            var sample = new double[size];
-            // np.empty(self.shape) holds float64 garbage NumPy never reads: every entry belongs to exactly one category.
-            using (NDArray normal = NpRandom.normal(size: new Shape(unbounded.Count)))
-                Scatter(sample, unbounded, ToDoubles(normal), 1.0, null);
-            using (NDArray exponential = NpRandom.exponential(size: new Shape(lowerOnly.Count)))
-                Scatter(sample, lowerOnly, ToDoubles(exponential), 1.0, low);
-            using (NDArray exponential = NpRandom.exponential(size: new Shape(upperOnly.Count)))
-                Scatter(sample, upperOnly, ToDoubles(exponential), -1.0, high);
-            using (NDArray lowB = np.array(bounded.Select(i => low[i]).ToArray()))
-            using (NDArray highB = np.array(bounded.Select(i => high[i]).ToArray()))
-            using (NDArray uniform = NpRandom.uniform(lowB, highB, new Shape(bounded.Count)))
-                Scatter(sample, bounded, ToDoubles(uniform), 1.0, null);
+                // The masks are the box's own bool arrays, read in place (a copy only for an unusual layout).
+                ReadOnlySpan<bool> below = BoolsOf(BoundedBelow), above = BoolsOf(BoundedAbove);
 
-            if (DType.kind is 'i' or 'u' or 'b') {
-                for (int i = 0; i < size; i++)
-                    sample[i] = Math.Floor(sample[i]);
-            }
+                // The four categories, Gymnasium's masks: unbounded, low_bounded (below only), upp_bounded (above only),
+                // bounded. Their entries are visited in C order below, as sample[mask] = draws assigns them.
+                int unboundedCount = 0, lowerOnlyCount = 0, upperOnlyCount = 0, boundedCount = 0;
+                for (int i = 0; i < size; i++) {
+                    if (!below[i] && !above[i])
+                        unboundedCount++;
+                    else if (!below[i] && above[i])
+                        upperOnlyCount++;
+                    else if (below[i] && !above[i])
+                        lowerOnlyCount++;
+                    else
+                        boundedCount++;
+                }
 
-            // Clip values that would overflow the integer dtype; float64 cannot represent int64's limits, so int64 keeps a
-            // margin of 2 to stay inside after the cast.
-            if (DType.kind is 'i' or 'u') {
-                (double dtypeMin, double dtypeMax) = DTypeRange(DType);
+                // NpRandom is read once per draw, as Gymnasium's self.np_random is, even for a category that draws nothing:
+                // the first read creates an unseeded space's generator, which an empty box's sample does in Gymnasium too.
+                Generator random = NpRandom;
+                if (unboundedCount > 0) {
+                    using NDArray normal = random.normal(size: new Shape(unboundedCount));
+                    ScatterDraws(sample, below, above, Category.Unbounded, normal, 1.0, default);
+                }
+
+                random = NpRandom;
+                if (lowerOnlyCount > 0) {
+                    using NDArray exponential = random.exponential(size: new Shape(lowerOnlyCount));
+                    ScatterDraws(sample, below, above, Category.LowerOnly, exponential, 1.0, low);
+                }
+
+                random = NpRandom;
+                if (upperOnlyCount > 0) {
+                    using NDArray exponential = random.exponential(size: new Shape(upperOnlyCount));
+                    ScatterDraws(sample, below, above, Category.UpperOnly, exponential, -1.0, high);
+                }
+
+                random = NpRandom;
+                if (boundedCount > 0 && !TryDrawUniform(random, sample, low, high, below, above)) {
+                    // A range uniform refuses (an infinite, NaN or negative high - low, possible only after writing into
+                    // Low or High): NumSharp's uniform over the category's bounds raises exactly what it raised before.
+                    double[] lowB = new double[boundedCount], highB = new double[boundedCount];
+                    for (int i = 0, k = 0; i < size; i++) {
+                        if (below[i] && above[i]) {
+                            lowB[k] = low[i];
+                            highB[k] = high[i];
+                            k++;
+                        }
+                    }
+
+                    using NDArray lowArray = np.array(lowB);
+                    using NDArray highArray = np.array(highB);
+                    using NDArray uniform = random.uniform(lowArray, highArray, new Shape(boundedCount));
+                    ScatterDraws(sample, below, above, Category.Bounded, uniform, 1.0, default);
+                }
+
+                if (DType.kind is 'i' or 'u' or 'b') {
+                    for (int i = 0; i < size; i++)
+                        sample[i] = Math.Floor(sample[i]);
+                }
+
+                // Clip values that would overflow the integer dtype; float64 cannot represent int64's limits, so int64 keeps a
+                // margin of 2 to stay inside after the cast.
+                if (DType.kind is 'i' or 'u') {
+                    (double dtypeMin, double dtypeMax) = DTypeRange(DType);
+                    if (DType.typecode == NPTypeCode.Int64) {
+                        dtypeMin = (double)(long.MinValue + 2L);
+                        dtypeMax = (double)(long.MaxValue - 2L);
+                    }
+
+                    for (int i = 0; i < size; i++)
+                        sample[i] = Math.Min(Math.Max(sample[i], dtypeMin), dtypeMax);
+                }
+
+                // sample.astype(self.dtype): float32 and float64 written straight into the new array (C#'s double-to-float
+                // conversion rounds to nearest even, as NumPy's cast does); every other dtype through NumSharp's cast. The
+                // new array takes the box's own Shape: NumSharp's shapes are immutable and share their dimensions between
+                // arrays by design, and an allocation lays out a fresh C-order shape itself when given a view's.
+                if (DType.isnative && DType.typecode == NPTypeCode.Single) {
+                    var floats = new NDArray(DType, Shape, fillZeros: false);
+                    Span<float> values = floats.Unsafe.Span<float>();
+                    for (int i = 0; i < size; i++)
+                        values[i] = (float)sample[i];
+                    return floats;
+                }
+
+                if (DType.isnative && DType.typecode == NPTypeCode.Double) {
+                    var doubles = new NDArray(DType, Shape, fillZeros: false);
+                    sample.CopyTo(doubles.Unsafe.Span<double>());
+                    return doubles;
+                }
+
+                NDArray result = Cast(sample.ToArray(), DType, Shape);
                 if (DType.typecode == NPTypeCode.Int64) {
-                    dtypeMin = (double)(long.MinValue + 2L);
-                    dtypeMax = (double)(long.MaxValue - 2L);
+                    // float64 is coarser than int64 near its limits, so the cast can land just outside the bounds: clip again.
+                    using (result) {
+                        return np.clip(result, Low, High);
+                    }
                 }
 
-                for (int i = 0; i < size; i++)
-                    sample[i] = Math.Min(Math.Max(sample[i], dtypeMin), dtypeMax);
+                return result;
+            } finally {
+                if (rented is not null)
+                    ArrayPool<double>.Shared.Return(rented);
             }
-
-            NDArray result = Cast(sample, DType, Shape);
-            if (DType.typecode == NPTypeCode.Int64) {
-                // float64 is coarser than int64 near its limits, so the cast can land just outside the bounds: clip again.
-                using (result) {
-                    return np.clip(result, Low, High);
-                }
-            }
-
-            return result;
         }
 
         /// <summary>
@@ -775,19 +854,136 @@ namespace Gym.Spaces {
             return asInt.ToArray<long>();
         }
 
-        /// <summary>Writes draws into their entries: <c>sample[i] = sign * draw + offset[i]</c> (NumPy's <c>-e + high</c> order).</summary>
+        /// <summary>
+        ///     The largest box (in entries) whose <see cref="Sample(object, object)"/> keeps its float64 scratch on the stack:
+        ///     every Gymnasium action space fits (Humanoid's 17 is the largest), and three rows of it are 768 bytes.
+        /// </summary>
+        private const int StackSampleLimit = 32;
+
+        /// <summary>Gymnasium's four interval categories of a box entry, as <see cref="Sample(object, object)"/> draws them.</summary>
+        private enum Category {
+            /// <summary><c>(-inf, inf)</c>: a standard normal draw.</summary>
+            Unbounded,
+
+            /// <summary><c>[low, inf)</c>: an exponential draw shifted by <c>low</c>.</summary>
+            LowerOnly,
+
+            /// <summary><c>(-inf, high]</c>: a negated exponential draw shifted by <c>high</c>.</summary>
+            UpperOnly,
+
+            /// <summary><c>[low, high]</c>: a uniform draw.</summary>
+            Bounded,
+        }
+
+        /// <summary>Whether an entry with these two mask values belongs to <paramref name="category"/>.</summary>
+        /// <param name="category">The category.</param>
+        /// <param name="below">The entry's <see cref="BoundedBelow"/> value.</param>
+        /// <param name="above">The entry's <see cref="BoundedAbove"/> value.</param>
+        /// <returns><see langword="true"/> when the entry is in the category.</returns>
+        private static bool InCategory(Category category, bool below, bool above) => category switch {
+            Category.Unbounded => !below && !above,
+            Category.LowerOnly => below && !above,
+            Category.UpperOnly => !below && above,
+            _ => below && above,
+        };
+
+        /// <summary>
+        ///     Writes a category's draws into its entries in C order, NumPy's <c>sample[mask] = draws</c>:
+        ///     <c>sample[i] = sign * draw + offset[i]</c> (NumPy's <c>-e + high</c> order, the negation exact).
+        /// </summary>
         /// <param name="sample">The sample being built.</param>
-        /// <param name="indices">The category's flat indices.</param>
-        /// <param name="draws">One draw per index.</param>
+        /// <param name="below">The box's <see cref="BoundedBelow"/> values.</param>
+        /// <param name="above">The box's <see cref="BoundedAbove"/> values.</param>
+        /// <param name="category">The category whose entries receive the draws.</param>
+        /// <param name="draws">A float64 array of one draw per entry of the category, in C order; read, not kept.</param>
         /// <param name="sign">1, or -1 for the negative exponential.</param>
-        /// <param name="offset">The per-entry shift (the bound), or <see langword="null"/> for none.</param>
-        private static void Scatter(double[] sample, List<int> indices, double[] draws, double sign, double[]? offset) {
-            for (int k = 0; k < indices.Count; k++) {
-                int i = indices[k];
-                double value = sign < 0 ? -draws[k] : draws[k];
-                sample[i] = offset is null ? value : value + offset[i];
+        /// <param name="offset">The per-entry shift (the bound) indexed like <paramref name="sample"/>, or empty for none (a category with entries always has a non-empty sample).</param>
+        private static void ScatterDraws(Span<double> sample, ReadOnlySpan<bool> below, ReadOnlySpan<bool> above, Category category, NDArray draws,
+                                         double sign, ReadOnlySpan<double> offset) {
+            // The generator's fresh float64 result is contiguous and read in place; any other layout is copied out once.
+            ReadOnlySpan<double> values = draws.typecode == NPTypeCode.Double && draws.Unsafe.TryGetSpan(out Span<double> direct)
+                ? direct
+                : draws.ToArray<double>();
+            for (int i = 0, k = 0; i < sample.Length; i++) {
+                if (!InCategory(category, below[i], above[i]))
+                    continue;
+                double value = sign < 0 ? -values[k] : values[k];
+                sample[i] = offset.IsEmpty ? value : value + offset[i];
+                k++;
             }
         }
+
+        /// <summary>
+        ///     The bounded category's draw without NumSharp's array machinery, when every range is one <c>uniform</c> accepts:
+        ///     <c>low + (high - low) * next_double()</c> per entry in C order, under the bit generator's lock, which is how
+        ///     NumPy's (and NumSharp's) <c>uniform</c> over array bounds computes each element from the same stream.
+        /// </summary>
+        /// <param name="random">The space's generator.</param>
+        /// <param name="sample">The sample being built.</param>
+        /// <param name="low">The lower bounds as float64.</param>
+        /// <param name="high">The upper bounds as float64 (an integer box's plus one).</param>
+        /// <param name="below">The box's <see cref="BoundedBelow"/> values.</param>
+        /// <param name="above">The box's <see cref="BoundedAbove"/> values.</param>
+        /// <returns>
+        ///     <see langword="false"/>, having drawn nothing, when some <c>high - low</c> is infinite, NaN or carries a sign bit
+        ///     (a negative range or <c>-0.0</c>): <c>uniform</c> raises for those (<c>OverflowError</c>, then <c>ValueError</c>),
+        ///     so the caller runs it to raise its own error; <see langword="true"/> once every bounded entry is drawn.
+        /// </returns>
+        /// <remarks>
+        ///     Every range is checked before the first draw, as <c>uniform</c> validates before it fills, so a refused call
+        ///     leaves the stream where <c>uniform</c> leaves it. The arithmetic is the same float64 subtraction, multiplication
+        ///     and addition, unfused, in the same order, and <see cref="BitGenerator.NextDouble"/> is the stream the fill draws.
+        /// </remarks>
+        private static bool TryDrawUniform(Generator random, Span<double> sample, ReadOnlySpan<double> low, ReadOnlySpan<double> high,
+                                           ReadOnlySpan<bool> below, ReadOnlySpan<bool> above) {
+            for (int i = 0; i < sample.Length; i++) {
+                if (!(below[i] && above[i]))
+                    continue;
+                double range = high[i] - low[i];
+                if (!double.IsFinite(range) || double.IsNegative(range))
+                    return false;
+            }
+
+            BitGenerator bits = random.bit_generator;
+            // NumSharp's Generator holds this lock around every fill; drawing under it keeps a generator shared between
+            // threads from tearing its state mid-draw, as it would for uniform itself.
+            lock (bits.@lock) {
+                for (int i = 0; i < sample.Length; i++) {
+                    if (below[i] && above[i])
+                        sample[i] = low[i] + (high[i] - low[i]) * bits.NextDouble();
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        ///     An array's entries as float64 in C order into <paramref name="destination"/>, as <c>astype(np.float64)</c> gives
+        ///     them: a contiguous float32 or float64 array is read in place, any other dtype or layout through a cast copy.
+        /// </summary>
+        /// <param name="array">The array (the box's own bound); read, not kept.</param>
+        /// <param name="destination">Exactly the array's size.</param>
+        private static void ReadDoubles(NDArray array, Span<double> destination) {
+            if (array.typecode == NPTypeCode.Single && array.Unsafe.TryGetSpan(out Span<float> floats)) {
+                // float32 to float64 is exact, as NumPy's cast.
+                for (int i = 0; i < destination.Length; i++)
+                    destination[i] = floats[i];
+                return;
+            }
+
+            if (array.typecode == NPTypeCode.Double && array.Unsafe.TryGetSpan(out Span<double> doubles)) {
+                doubles.CopyTo(destination);
+                return;
+            }
+
+            ToDoubles(array).CopyTo(destination);
+        }
+
+        /// <summary>A bool mask's values in C order: the box's own contiguous array in place, any other layout copied.</summary>
+        /// <param name="mask">A bool array (<see cref="BoundedBelow"/> or <see cref="BoundedAbove"/>); read, not kept.</param>
+        /// <returns>The values; a view of <paramref name="mask"/>'s memory, valid while the box is alive.</returns>
+        private static ReadOnlySpan<bool> BoolsOf(NDArray mask) =>
+            mask.typecode == NPTypeCode.Boolean && mask.Unsafe.TryGetSpan(out Span<bool> values) ? values : mask.ToArray<bool>();
 
         /// <summary>The float64 sample cast to the box's dtype (<c>sample.astype(dtype)</c>): float32 rounds to nearest, integers are already floored and clipped.</summary>
         /// <param name="sample">The values.</param>

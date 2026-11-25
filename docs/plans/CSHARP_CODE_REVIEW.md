@@ -69,8 +69,8 @@ surface.** Ranked by value:
 |---|---|---|---|---|
 | R1 | *Withdrawn.* The first edition read Box2D's small math members (`b2Vec2`'s operators, `b2Cross`, ...) as not inlined in the solver's big methods, every `a - b` a call | Its profile showed each operator as a frame, but it was a Debug build, where the JIT inlines nothing. In Release, `[MethodImpl(MethodImplOptions.AggressiveInlining)]` on the 53 members measures 1.05× (LunarLander) and 1.12× (BipedalWalker), inside the rounds' spread (§4) | None. The change passed every gate (it cannot change a float: RyuJIT never fuses or reorders float operations) and was reverted before it was committed | — |
 | R2 | `Transform.Smoothscale`'s shrink keeps its four channel sums in a `stackalloc`'d `Span<long>`, indexed per channel per pixel | CarRacing's profile; 13.2 ms per 1000×800 → 96×96 (§4) | Four locals, the channels unrolled: 4.4 ms (3.0×), identical on 200 random frames. *Done (DR-50)*: with R3, CarRacing steps 1.6× as fast; `ShrinkLine` is still 36% of its step | No |
-| R3 | CarRacing allocates 7.1 MB a step: a new 1000×800 surface, a new flipped copy, the shrink's temporary, the frame's byte array | `GC.GetAllocatedBytesForCurrentThread`; both 3.2 MB buffers land on the Large Object Heap, which only gen-2 collections reclaim | Reuse buffers across steps. *Done (DR-50)*: the pre-flip canvas is the env's, the shrink's temporary comes from `ArrayPool`; the flipped surface stays a new object per render, as Gymnasium's `self.surf` is: 3.6 MB a step | No |
-| R4 | The small envs are faster than Gymnasium (1.4× CartPole to 14× Acrobot) and allocate 3–11 KB a step, mostly NumSharp temporaries | §4 | Nothing now; the arrays per step are the price of `NDArray` observations | — |
+| R3 | CarRacing allocates 7.1 MB a step: a new 1000×800 surface, a new flipped copy, the shrink's temporary, the frame's byte array | `GC.GetAllocatedBytesForCurrentThread`; both 3.2 MB buffers land on the Large Object Heap, which only gen-2 collections reclaim | Reuse buffers across steps. *Done (DR-50)*: the pre-flip canvas is the env's, the shrink's temporary comes from `ArrayPool`; the flipped surface stays a new object per render, as Gymnasium's `self.surf` is: 3.6 MB a step. *Finished (DR-144, DR-145, 2026-11-24)*: the canvas is flipped in place and `Surf` is that live canvas, the shrink writes into a kept 96×96 surface, and the road, the score and Box2D stopped allocating per frame: about 8 KB a step (§4) | No |
+| R4 | The small envs are faster than Gymnasium (1.4× CartPole to 14× Acrobot) and allocate 3–11 KB a step, mostly NumSharp temporaries | §4 | Nothing now; the arrays per step are the price of `NDArray` observations. *Revisited (DR-146, 2026-11-24)*: in the table's loop most of those bytes were the action sampler's, not the observation's: `Box.Sample` allocated 10.3 KB a call and now 0.5 KB, so Pendulum's step drops from 11.2 KB to 1.2 KB; BipedalWalker's Box2D scratch (23.5 KB a step) went with DR-144's round (§4) | — |
 
 ### 3.2 The public surface for 2.0
 
@@ -268,6 +268,31 @@ polygons 10%. LunarLander's profile is rougher, the sampler putting 38% of the t
 46%, of it `b2World.Solve` 22% and `b2RevoluteJoint.SolveVelocityConstraints` 5%; building the observation
 (`np.array`) 18%; `Discrete.Sample` 9%. The first edition's profiles were Debug builds and are withdrawn: they showed
 every vector operator as a frame because Debug code inlines nothing.
+
+**Round 44: the bytes a step (2026-11-25).** The maintainer's "Fix top 3 allocates per step" of the table above
+(DESIGN_REVIEW's round 44, DR-144…DR-147). The table's loop (`Gymnasium.Make`, a sampled action, the observation released,
+a reset at each episode's end) over 2,000 steps after a warm-up, `GC.GetAllocatedBytesForCurrentThread`, net10.0, Release
+(each library hashed against its `bin/Release` build), for `6b7defe` (before the round) and the tree with it:
+
+| Env | Before (bytes/step) | After (bytes/step) | Where the bytes went |
+|---|---:|---:|---|
+| Acrobot | 4,060 | 4,060 | Unchanged: `Discrete.Sample` (2.3 KB) and the observation |
+| Pendulum | 11,202 | 1,249 | `Box.Sample` 10,336 → 528 (DR-146); the observation written straight into its array |
+| MountainCar | 3,199 | 3,199 | Unchanged |
+| CartPole | 3,264 | 3,265 | Unchanged |
+| Taxi | 4,696 | 4,690 | Unchanged |
+| FrozenLake | 4,276 | 4,292 | Unchanged |
+| BipedalWalker | 35,415 | 2,649 | The sampler; the lidar's ray-cast stacks (10 KB) and the world's islands (9 KB) now on the stack and kept by the world |
+| CarRacing | 3,591,125 | 10,956 | The flipped 1000×800 frame (3.2 MB) and the 96×96 shrink kept by the env (DR-144, DR-145); road drawing, gfxdraw, the score and Box2D (~350 KB) |
+| LunarLander | 9,040 | 4,907 | Box2D's islands (shared with BipedalWalker) |
+
+The bytes were attributed with `dotnet-trace`'s allocation ticks (`Microsoft-Windows-DotNETRuntime:0x1:5`) read through
+TraceEvent: before, `Box.Sample`'s NumSharp temporaries (`UnmanagedStorage`, `ArraySlice`, broadcast lists), Box2D's
+`int[]`, `b2Body[]`, `b2Velocity[]` and `b2Position[]` scratch, and CarRacing's `uint[]` surfaces. CarRacing's 10,956 left
+are mostly its score's text rendered again when it changes (about every ten steps, or at a new tile), two track
+generations in the 2,000 steps (a reset at the time limit), and NumSharp's own bookkeeping when arrays are released.
+The five unchanged rows sample `Discrete` actions, whose 2.3 KB a call was outside the maintainer's three. Steps a second
+are re-measured on the worker machine (DR-147); until then the table above is the reference PC's of 2026-11-11.
 
 ## 5. Suggested order
 

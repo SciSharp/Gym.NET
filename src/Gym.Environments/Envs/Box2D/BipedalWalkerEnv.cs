@@ -185,6 +185,22 @@ namespace Gym.Environments.Envs.Box2D {
         /// <summary>Gymnasium's <c>scroll</c>, <see langword="null"/> while the attribute does not exist (before the first reset).</summary>
         private double? _scroll;
 
+        /// <summary>
+        ///     The step's <c>state</c> list, the 24 float64 values the observation rounds to float32, kept from step to step: a
+        ///     step overwrites all 24 before it reads one, and nothing outside the step sees them, so a new array per step was
+        ///     garbage. Not thread-safe, as the env is not.
+        /// </summary>
+        private readonly double[] _stepState = new double[ObservationSize];
+
+        /// <summary>The observation's length: hull (4), joints and contacts (10), lidar (10).</summary>
+        private const int ObservationSize = 24;
+
+        /// <summary>
+        ///     The observation's shape <c>(24,)</c>, one instance for every observation: NumSharp's shapes are immutable and
+        ///     arrays share them by design, so each step's array needs no shape of its own.
+        /// </summary>
+        private static readonly Shape ObservationShape = new Shape(ObservationSize);
+
         /// <summary>Creates the env, in either mode.</summary>
         /// <param name="renderMode">
         ///     Gymnasium's <c>render_mode</c>: <see langword="null"/>, <c>"human"</c> or <c>"rgb_array"</c>; not validated, as in
@@ -514,7 +530,8 @@ namespace Gym.Environments.Envs.Box2D {
                 World.RayCast(lidar, pos, (lidar.P2.Value.X, lidar.P2.Value.Y));
             }
 
-            var state = new double[24];
+            // The env's own buffer (see _stepState): every element is written below before any is read.
+            double[] state = _stepState;
             state[0] = hull.Angle; // Normal angles up to 0.5 here, but sure more is possible.
             state[1] = 2.0 * hull.AngularVelocity / Fps;
             state[2] = 0.3 * vel.x * (ViewportW / Scale) / Fps; // Normalized to get -1..1 range
@@ -562,11 +579,14 @@ namespace Gym.Environments.Envs.Box2D {
 
             if (RenderMode == "human")
                 Render();
-            // truncation=False as the time limit is handled by the `TimeLimit` wrapper added during `make`
-            float[] observation = new float[state.Length];
+            // truncation=False as the time limit is handled by the `TimeLimit` wrapper added during `make`.
+            // np.array(state, dtype=np.float32), written straight into the new array the caller owns (each value rounded to
+            // nearest, as NumPy's cast), with no float[] in between; every element is written, so it is allocated unzeroed.
+            var observation = new NDArray(np.float32, ObservationShape, fillZeros: false);
+            Span<float> values = observation.Unsafe.Span<float>();
             for (int i = 0; i < state.Length; i++)
-                observation[i] = (float)state[i];
-            return new StepResult<NDArray>(np.array(observation), reward.Value, terminated, false, new Info());
+                values[i] = (float)state[i];
+            return new StepResult<NDArray>(observation, reward.Value, terminated, false, new Info());
         }
 
         /// <summary>

@@ -612,6 +612,50 @@ params for every row and Gym.NET's own error texts.
 | DR-136 | vmap's errors (Q3) | **"Gym.NET's own texts"**: a batch vmap cannot map raises Gymnasium's exception type at the same call (`ValueError` for leading sizes that differ, a 0-d argument, no array at all), with a message of Gym.NET's; the parity cells compare the types. Each row's own errors (a `None` or dimensioned action, a 0-d or empty torque, a key that is no key) stay the single functions', JAX's types and, where the single functions copy them, its texts | "JAX's own texts", the recommendation: JAX's messages with its argument names and type strings (`float32[4,4]`) | Gym.Environments (`Envs/JaxVmap.cs`), `tests/Gym.Tests.Parity` |
 | DR-137 | A second vmap (Q4) | **"Twice where exact"**: a second `Jax.Vmap` batches over two leading axes wherever row by row is Gymnasium's, and raises `NotImplementedError`, naming the function, where XLA's two-level program places its values otherwise: CartPole's transition (measured above), and, measured while implementing, CartPole's `initial` with params and Pendulum's reward ([Consequences](#consequences-found-while-implementing)) | Refuse every second vmap; measure the nested rules and reproduce them; compute the flattened batch (a documented deviation) | Gym.Environments (`Envs/JaxVmap.cs`, `CartPoleFunctional`, `PendulumFunctional`), `tests/Gym.Tests`, `tests/Gym.Tests.Parity` |
 
+### Round 44: per-step allocations of the top three (2026-11-24)
+
+On `journey1`, after round 41. Its questions were put as round 42 (DR-138…DR-141, `master`'s highest then being DR-131);
+while its gates ran, `master` took round 42 (the sidebar, and the samples beside Gymnasium's, DR-138…DR-141) and round 43
+(the anatomy's place, and a gallery that stays put, DR-142 and DR-143). Renumbered before its commit, this round is 44
+and its ids are above both branches' highest (`journey1`'s DR-137, `master`'s DR-143), so the merge moves none of them.
+
+The maintainer, of the README's Performance table: "Fix top 3 allocates per step": CarRacing (3,631,032 bytes a step),
+BipedalWalker (35,071) and Pendulum (11,088). Measured first, on the table's own loop (`Gymnasium.Make`, a sampled action
+and the observation released each step, a reset at each episode's end; `GC.GetAllocatedBytesForCurrentThread`, net10.0,
+Release), each step split into the sampler, the wrappers and the env's own step, and attributed to call stacks with
+`dotnet-trace`'s allocation ticks:
+
+- **`Box.Sample` allocated 10,336 bytes a call**: the bounds and masks copied out, four index lists, a NumSharp draw for
+  every category even when empty, NumSharp's array-bounds `uniform` (its parameter wrappers, a broadcast walk, a
+  subtraction ufunc), and a cast through three arrays. That was 92% of Pendulum's step (whose own step is 848 bytes) and
+  30% of BipedalWalker's. The wrappers `make` adds allocate nothing a step.
+- **BipedalWalker's own step allocated 23,520 bytes**, nearly all of it Box2D scratch that C++ keeps on the stack or in
+  the world's stack allocator: the ten lidar ray casts' node stacks (1 KB each, C++'s `b2GrowableStack<int32, 256>`),
+  each step's island arrays sized to the world's ~200 bodies with the island search's stack, the time-of-impact island,
+  and the contact solvers' constraints.
+- **CarRacing's own step allocated 3.55 MB**: the flipped 1000×800 frame (3.2 MB on the large object heap; DR-50 kept it a
+  new surface per render), the 96×96 `smoothscale` result (37 KB), the observation's managed byte array (28 KB), about
+  170 KB of road drawing (the playfield and 400 grass polygons rebuilt every frame, a LINQ copy of each tile's colour, a
+  list per polygon, the gfxdraw wrapper's coordinate arrays and SDL_gfx's crossings for each of ~700 polygons), the
+  score re-rendered through NumSharp every frame (about 20 KB), and BipedalWalker's Box2D scratch.
+
+Done without a question, every result unchanged: Box2D's node stack takes its 256 slots from the caller's stack, as
+C++'s does, and a world keeps its islands, their contact solvers and the island search's stack from step to step,
+dropping the references after each solve; gfxdraw's coordinates, SDL_gfx's crossings and `draw.polygon`'s vertices live
+on the stack for any polygon of up to 64 vertices; `surfarray`'s frame is written straight into the array's NumSharp
+memory; Pendulum and BipedalWalker write their observations straight into the new array; CarRacing builds the playfield
+and grass polygons once, draws each polygon (the car's and the indicators' too) through one reused list, reads fixture
+lists and vertices in place, and re-renders the score only when its text changes. Four choices remained, put in one call
+as HTML questions. The maintainer took the recommendations for the rendering entry point, the sampler and the docs, and,
+against the recommendation, the live canvas for `Surf`, "which clears on dispose".
+
+| ID | Design | Approved | Options not taken | Applies to |
+|---|---|---|---|---|
+| DR-144 | CarRacing's frame (Q1) | **"Internal + InternalsVisibleTo"**: Gym.Rendering grants `InternalsVisibleTo("Gym.Environments")` (and, for their tests, `Gym.Tests`) and keeps two internal helpers, `Transform.FlipInPlace` (`Flip`'s pixels in the surface itself; pygame has no in-place flip) and `Transform.SmoothscaleInto` (`Smoothscale`'s pixels written over a kept surface, as pygame's `dest_surface`). CarRacing draws, flips and shrinks into surfaces it keeps (the 1000×800 canvas, the 96×96 observation, the 600×400 `rgb_array` frame), so a step allocates none of them. No public API changes; the internals stay stable within a major version, since a newer Gym.NET.Rendering can be paired with an older Gym.NET.Environments | "Public, pygame-shaped": pygame's `dest_surface` on `Smoothscale` and a Gym.NET-own `Flip` overload with a destination (the canvas and a flipped frame kept, 6.4 MB per env); "Keep allocating (DR-50)", 3.24 MB a step | Gym.Rendering (`Transform`, the csproj), Gym.Environments (`CarRacingEnv`), `tests/Gym.Tests` |
+| DR-145 | `CarRacingEnv.Surf` (Q2) | **"The live canvas"**, with the maintainer's "which clears on dispose": `Surf` is the env's kept 1000×800 surface itself, the same object for the env's life, `null` before the first render and after `Dispose`, which drops the canvas, the shrink targets and the score's cached text. A recorded deviation from Gymnasium, whose `env.surf` is a new surface per render: a held `Surf` changes at the next render, and drawing on it reaches nothing past that render's clear. Amends DR-50's "the flipped surface stays a new object per render". Pinned by `CarRacingTests.Surf_IsTheLiveCanvas_AndClearsOnDispose` | "Copy on first read", the recommendation: a 3.2 MB copy made by the first read after each render and returned until the next, which kept Gymnasium's semantics at a cost only when read | Gym.Environments (`CarRacingEnv`), `tests/Gym.Tests` |
+| DR-146 | Where the sampler's bytes are fixed (Q3) | **"Gym.NET fast path (done)"**: `Box.Sample` reads its bounds and masks in place, keeps its float64 scratch on the stack (up to 32 entries) or rented, skips a category with no entries (NumPy's empty draw consumes nothing; `NpRandom` is still read once per category, as Gymnasium reads `self.np_random`), draws the uniform category as `low + (high - low) * next_double()` from the bit generator under its lock (NumPy's and NumSharp's formula and stream), and writes a float32 or float64 sample straight into the new array. A range `uniform` refuses (infinite, NaN or with its sign bit set, possible only after writing into `Low` or `High`) still runs NumSharp's `uniform`, which raises its own error. 10,336 → 528 bytes a call; identical bits, generator state and errors on 24 kinds of box against the previous build | "Fix in NumSharp instead": only the bound, mask and scratch fixes in Gym.NET (about 5 KB a call) until a NumSharp release makes its array-bounds `uniform` cheaper; "Both" | Gym (`Spaces/Box.cs`), `tests/Gym.Tests` |
+| DR-147 | The published numbers (Q4) | **"Re-measure the table"**: the code review's protocol over all nine envs (Gym.NET's and Gymnasium's `benchmark_step` in interleaved rounds, medians; the bytes over a fixed count of steps), the README's Performance table and the code review's §4 updated with the new date, the 2026-11-11 measurement kept in §4; `master`'s env pages take the new rows at the merge. Where: on the worker machine, the maintainer's "commit now measure on worker machine" when the reference PC was busy with another project's benchmark (about 19 of its 32 threads), so the code went in first and the table follows in its own commit | "Bytes column only" (two dates in one table); "Code review only" | `README.md`, `docs/plans/CSHARP_CODE_REVIEW.md` |
+
 ---
 
 ## Coverage by phase

@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Numerics;
 using Gym.Rendering.SdlGfx;
@@ -43,9 +44,14 @@ namespace Gym.Rendering {
         /// <exception cref="NotSupportedException">Thrown for a surface with per-pixel alpha, which the SDL_gfx port does not model.</exception>
         /// <exception cref="ValueError">Thrown for fewer than 3 points (<c>points must contain more than 2 points</c>) or a NaN coordinate.</exception>
         /// <exception cref="OverflowError">Thrown for an infinite coordinate or one beyond a C long.</exception>
+        /// <remarks>
+        ///     Allocates nothing for a polygon of up to <see cref="StackPolygonLimit"/> vertices: the converted coordinates
+        ///     live on the stack (pygame's wrapper frees its own copy after each call), which matters to an env drawing hundreds
+        ///     of polygons a frame (CarRacing's road).
+        /// </remarks>
         public static void AAPolygon(Surface surface, IReadOnlyList<(double X, double Y)> points, Color color) {
-            (short[] vx, short[] vy) = PolygonArguments(surface, points);
-            Check(SdlGfxPrimitives.AapolygonColor(surface, vx, vy, color.Packed), "aapolygon");
+            using var coordinates = new PolygonCoordinates(surface, points, stackalloc short[2 * StackPolygonLimit]);
+            Check(SdlGfxPrimitives.AapolygonColor(surface, coordinates.X, coordinates.Y, color.Packed), "aapolygon");
         }
 
         /// <summary><c>gfxdraw.filled_polygon(surface, points, color)</c>: the polygon's interior, scanline by scanline.</summary>
@@ -56,9 +62,10 @@ namespace Gym.Rendering {
         /// <exception cref="NotSupportedException">Thrown for a surface with per-pixel alpha, which the SDL_gfx port does not model.</exception>
         /// <exception cref="ValueError">Thrown for fewer than 3 points or a NaN coordinate.</exception>
         /// <exception cref="OverflowError">Thrown for an infinite coordinate or one beyond a C long.</exception>
+        /// <remarks>Allocates nothing for a polygon of up to <see cref="StackPolygonLimit"/> vertices, as <see cref="AAPolygon"/>.</remarks>
         public static void FilledPolygon(Surface surface, IReadOnlyList<(double X, double Y)> points, Color color) {
-            (short[] vx, short[] vy) = PolygonArguments(surface, points);
-            Check(SdlGfxPrimitives.FilledPolygonColor(surface, vx, vy, color.Packed), "filled_polygon");
+            using var coordinates = new PolygonCoordinates(surface, points, stackalloc short[2 * StackPolygonLimit]);
+            Check(SdlGfxPrimitives.FilledPolygonColor(surface, coordinates.X, coordinates.Y, color.Packed), "filled_polygon");
         }
 
         /// <summary><c>gfxdraw.aacircle(surface, x, y, r, color)</c>: the anti-aliased outline of a circle.</summary>
@@ -164,33 +171,81 @@ namespace Gym.Rendering {
         }
 
         /// <summary>
-        ///     Converts polygon vertices as <c>_gfx_aapolygoncolor</c> and <c>_gfx_filledpolygoncolor</c> do: the count check
-        ///     first, then every vertex's x and y in order, so the first bad coordinate raises.
+        ///     The most vertices a polygon's converted coordinates hold on the stack (<c>2 * 64</c> shorts, 256 bytes); a larger
+        ///     polygon rents them from the shared pool. Every env's polygons have far fewer (CarRacing's tiles and grass 4,
+        ///     LunarLander's terrain 4, its lander 6).
         /// </summary>
-        /// <param name="surface">The surface, checked for <see langword="null"/>.</param>
-        /// <param name="points">The vertices.</param>
-        /// <returns>The Sint16 columns and rows.</returns>
-        /// <exception cref="ArgumentNullException">Thrown when an argument is <see langword="null"/>.</exception>
-        /// <exception cref="NotSupportedException">Thrown for a surface with per-pixel alpha.</exception>
-        /// <exception cref="ValueError">Thrown for fewer than 3 points or a NaN coordinate.</exception>
-        /// <exception cref="OverflowError">Thrown for an infinite coordinate or one beyond a C long.</exception>
-        private static (short[] X, short[] Y) PolygonArguments(Surface surface, IReadOnlyList<(double X, double Y)> points) {
-            if (surface is null)
-                throw new ArgumentNullException(nameof(surface));
-            RequireOpaque(surface);
-            if (points is null)
-                throw new ArgumentNullException(nameof(points));
-            if (points.Count < 3)
-                throw new ValueError("points must contain more than 2 points");
+        private const int StackPolygonLimit = 64;
 
-            var vx = new short[points.Count];
-            var vy = new short[points.Count];
-            for (int i = 0; i < points.Count; i++) {
-                vx[i] = CoordinateArgument(points[i].X);
-                vy[i] = CoordinateArgument(points[i].Y);
+        /// <summary>
+        ///     A polygon's vertices converted as <c>_gfx_aapolygoncolor</c> and <c>_gfx_filledpolygoncolor</c> convert them
+        ///     (<see cref="CoordinateArgument"/>: the count check first, then every vertex's x and y in order, so the first bad
+        ///     coordinate raises), in storage the caller provides (usually its <see langword="stackalloc"/>) or, for a larger
+        ///     polygon, rented from <see cref="ArrayPool{T}.Shared"/> until <see cref="Dispose"/>.
+        /// </summary>
+        /// <remarks>
+        ///     A <see langword="ref"/> struct so its spans may point at the caller's stack; use it in a <see langword="using"/>
+        ///     declaration so a rented array goes back even when a coordinate's conversion throws. The validation order is
+        ///     pygame's: surface, its alpha, the points, their count, then each vertex's coordinates in order.
+        /// </remarks>
+        private ref struct PolygonCoordinates {
+            /// <summary>The rented array behind <see cref="X"/> and <see cref="Y"/>, or <see langword="null"/> when they use the caller's storage.</summary>
+            private short[]? _rented;
+
+            /// <summary>The vertices' columns, as SDL_gfx's <c>Sint16 *vx</c>.</summary>
+            public Span<short> X;
+
+            /// <summary>The vertices' rows, as SDL_gfx's <c>Sint16 *vy</c>.</summary>
+            public Span<short> Y;
+
+            /// <summary>Checks the arguments and converts every vertex.</summary>
+            /// <param name="surface">The surface the polygon is drawn on.</param>
+            /// <param name="points">The vertices as <c>(x, y)</c> floats; read, not kept.</param>
+            /// <param name="stack">
+            ///     The caller's storage, used when it holds <c>2 * points.Count</c> shorts (the columns, then the rows); a
+            ///     larger polygon rents instead.
+            /// </param>
+            /// <exception cref="ArgumentNullException">Thrown when <paramref name="surface"/> or <paramref name="points"/> is <see langword="null"/>.</exception>
+            /// <exception cref="NotSupportedException">Thrown for a surface with per-pixel alpha.</exception>
+            /// <exception cref="ValueError">Thrown for fewer than 3 points or a NaN coordinate.</exception>
+            /// <exception cref="OverflowError">Thrown for an infinite coordinate or one beyond a C long.</exception>
+            public PolygonCoordinates(Surface surface, IReadOnlyList<(double X, double Y)> points, Span<short> stack) {
+                _rented = null;
+                X = default;
+                Y = default;
+                if (surface is null)
+                    throw new ArgumentNullException(nameof(surface));
+                RequireOpaque(surface);
+                if (points is null)
+                    throw new ArgumentNullException(nameof(points));
+                int count = points.Count;
+                if (count < 3)
+                    throw new ValueError("points must contain more than 2 points");
+
+                Span<short> storage = 2 * count <= stack.Length ? stack : (_rented = ArrayPool<short>.Shared.Rent(2 * count));
+                X = storage.Slice(0, count);
+                Y = storage.Slice(count, count);
+                try {
+                    // Columns and rows vertex by vertex, x before y, so the first bad coordinate names the error as in pygame.
+                    for (int i = 0; i < count; i++) {
+                        (double x, double y) = points[i];
+                        X[i] = CoordinateArgument(x);
+                        Y[i] = CoordinateArgument(y);
+                    }
+                } catch {
+                    // A throwing constructor leaves the caller's using variable unassigned, so the rental goes back here.
+                    Dispose();
+                    throw;
+                }
             }
 
-            return (vx, vy);
+            /// <summary>Returns a rented array to the pool; nothing to do for the caller's storage.</summary>
+            public void Dispose() {
+                if (_rented is null)
+                    return;
+                ArrayPool<short>.Shared.Return(_rented);
+                _rented = null;
+            }
         }
 
         /// <summary>

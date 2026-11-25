@@ -51,6 +51,54 @@ namespace Gym.Rendering {
         }
 
         /// <summary>
+        ///     <see cref="Flip"/> done in place: <paramref name="surface"/> itself becomes the mirrored image, the same pixels
+        ///     <see cref="Flip"/> gives in a new surface. Gym.NET's own (pygame has no in-place flip), for an env that draws one
+        ///     surface every frame and flips it: CarRacing's 1000×800 frame was a new 3.2 MB surface every step.
+        /// </summary>
+        /// <param name="surface">The surface to mirror; its per-pixel alpha, if any, is kept.</param>
+        /// <param name="flipX">Mirror the columns (left becomes right).</param>
+        /// <param name="flipY">Mirror the rows (top becomes bottom).</param>
+        /// <exception cref="ArgumentNullException">Thrown when <paramref name="surface"/> is <see langword="null"/>.</exception>
+        /// <remarks>
+        ///     Footgun: anything holding the surface sees it mirrored, which <see cref="Flip"/>'s caller never sees; use it only
+        ///     where every holder is meant to see the change (CarRacing's <c>Surf</c> is its live canvas by design, DR-145).
+        ///     Internal, reached from Gym.Environments through its InternalsVisibleTo (DR-144).
+        /// </remarks>
+        internal static void FlipInPlace(Surface surface, bool flipX, bool flipY) {
+            if (surface is null)
+                throw new ArgumentNullException(nameof(surface));
+            uint[] pixels = surface.Pixels;
+            int width = surface.Width, height = surface.Height;
+            if (flipY && height > 1 && width > 0) {
+                // Swap the rows pairwise from the outside in through one row of scratch (the middle row of an odd height
+                // stays): row y ends up holding the old row height - 1 - y, which is Flip's mapping.
+                uint[]? rented = null;
+                Span<uint> row = width <= StackRowLimit ? stackalloc uint[StackRowLimit] : (rented = ArrayPool<uint>.Shared.Rent(width));
+                row = row.Slice(0, width);
+                try {
+                    for (int top = 0, bottom = height - 1; top < bottom; top++, bottom--) {
+                        Span<uint> upper = pixels.AsSpan(top * width, width), lower = pixels.AsSpan(bottom * width, width);
+                        upper.CopyTo(row);
+                        lower.CopyTo(upper);
+                        row.CopyTo(lower);
+                    }
+                } finally {
+                    if (rented is not null)
+                        ArrayPool<uint>.Shared.Return(rented);
+                }
+            }
+
+            if (flipX) {
+                // Each row reversed: column x ends up holding the old column width - 1 - x.
+                for (int y = 0; y < height; y++)
+                    pixels.AsSpan(y * width, width).Reverse();
+            }
+        }
+
+        /// <summary>The widest row <see cref="FlipInPlace"/> swaps through stack scratch (8 KB); wider surfaces rent it.</summary>
+        private const int StackRowLimit = 2048;
+
+        /// <summary>
         ///     <c>pygame.transform.scale(surface, (width, height))</c>: a new surface of the given size, each pixel a copy of
         ///     one source pixel (nearest neighbour, no blending), per-pixel alpha kept. Gymnasium's toy_text envs size their
         ///     tiles and sprites with it.
@@ -126,10 +174,53 @@ namespace Gym.Rendering {
             if (width == 0 || height == 0)
                 return scaled;
 
+            Shrink(surface, scaled);
+            return scaled;
+        }
+
+        /// <summary>
+        ///     <see cref="Smoothscale"/> into a surface the caller keeps, as pygame's <c>dest_surface</c> argument does: the
+        ///     same pixels <see cref="Smoothscale"/> would return, written over every pixel of <paramref name="destination"/>,
+        ///     so an env that shrinks a frame every step (CarRacing's observation) reuses one surface instead of a new one each.
+        /// </summary>
+        /// <param name="surface">The surface to scale.</param>
+        /// <param name="destination">
+        ///     The surface to write, of the new size (at most the source's on each axis) and the source's per-pixel alpha
+        ///     setting; its old pixels never show through.
+        /// </param>
+        /// <exception cref="ArgumentNullException">Thrown when either surface is <see langword="null"/>.</exception>
+        /// <exception cref="ArgumentException">Thrown when the two surfaces differ in per-pixel alpha.</exception>
+        /// <exception cref="NotSupportedException">Thrown when either dimension grows, as <see cref="Smoothscale"/> throws.</exception>
+        /// <remarks>Internal, reached from Gym.Environments through its InternalsVisibleTo (DR-144).</remarks>
+        internal static void SmoothscaleInto(Surface surface, Surface destination) {
+            if (surface is null)
+                throw new ArgumentNullException(nameof(surface));
+            if (destination is null)
+                throw new ArgumentNullException(nameof(destination));
+            if (destination.HasAlpha != surface.HasAlpha)
+                throw new ArgumentException("Source and destination surfaces need the same format.", nameof(destination));
+            int width = destination.Width, height = destination.Height;
+            if (width > surface.Width || height > surface.Height)
+                throw new NotSupportedException(
+                    $"smoothscale from {surface.Width}x{surface.Height} to {width}x{height} expands, which is not implemented yet: only shrinking (or keeping) each dimension is.");
+            if (width == 0 || height == 0)
+                return;
+            Shrink(surface, destination);
+        }
+
+        /// <summary>
+        ///     The shrink behind <see cref="Smoothscale"/> and <see cref="SmoothscaleInto"/>: every pixel of
+        ///     <paramref name="scaled"/> written from <paramref name="surface"/>.
+        /// </summary>
+        /// <param name="surface">The source.</param>
+        /// <param name="scaled">The destination, non-empty and no larger than the source on either axis.</param>
+        private static void Shrink(Surface surface, Surface scaled) {
+            int width = scaled.Width, height = scaled.Height;
             // Horizontal pass into a temporary of the new width and the old height, then the vertical pass. The temporary is
             // rented: an env that renders every step (CarRacing shrinks 1000x800 to 96x96) would otherwise allocate it each
             // time, often on the large object heap. The horizontal pass writes every element before the vertical pass reads
-            // any, so a rented array's old contents never show through.
+            // any, so a rented array's old contents never show through, and the vertical pass writes every destination
+            // pixel, so neither do a reused destination's.
             uint[] horizontal = ArrayPool<uint>.Shared.Rent(checked(width * surface.Height));
             try {
                 for (int y = 0; y < surface.Height; y++)
@@ -139,8 +230,6 @@ namespace Gym.Rendering {
             } finally {
                 ArrayPool<uint>.Shared.Return(horizontal);
             }
-
-            return scaled;
         }
 
         /// <summary>

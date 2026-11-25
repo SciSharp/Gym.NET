@@ -138,10 +138,37 @@ namespace Gym.Environments.Envs.Box2D {
         private NDArray? _state;
 
         /// <summary>
-        ///     The 1000×800 surface every render draws the road and the car on before the flip, reused from render to render
-        ///     (cleared each time) so a step does not allocate 3.2 MB; <see langword="null"/> until the first render after a reset.
+        ///     The 1000×800 surface every render draws on: cleared, the road and the car drawn, flipped in place, then the
+        ///     indicators and the score drawn on the flipped frame. Reused from render to render, so a step allocates neither
+        ///     Gymnasium's new surface (R3 of docs/plans/CSHARP_CODE_REVIEW.md, DR-50) nor its flipped copy (DR-144; 3.2 MB
+        ///     each); <see langword="null"/> until the first render after a reset (Gymnasium's <c>self.surf</c> is <c>None</c>
+        ///     until then) and after <c>Dispose</c>. <see cref="Surf"/> hands it out as it is (DR-145).
         /// </summary>
         private Surface? _canvas;
+
+        /// <summary>The 96×96 surface every observation is shrunk into, reused from step to step; <see langword="null"/> until the first.</summary>
+        private Surface? _statePixels;
+
+        /// <summary>The 600×400 surface every <c>rgb_array</c> frame is shrunk into, reused from render to render; <see langword="null"/> until the first.</summary>
+        private Surface? _videoPixels;
+
+        /// <summary>
+        ///     The screen-space vertices of the polygon <see cref="DrawColoredPolygon"/> is drawing, one list the env reuses for
+        ///     the ~700 polygons of every frame (cleared before each). The gfxdraw calls read it and keep nothing.
+        /// </summary>
+        private readonly List<(double X, double Y)> _screenPolygon = new(4);
+
+        /// <summary>The four corners of the indicator bar <see cref="RenderIndicators"/> is drawing, one list for all eight bars of a frame.</summary>
+        private readonly List<(double X, double Y)> _indicatorPolygon = new(4);
+
+        /// <summary>The score text <see cref="_scoreSurface"/> shows, <see langword="null"/> before the first frame.</summary>
+        private string? _scoreText;
+
+        /// <summary>
+        ///     The rendered score of <see cref="_scoreText"/>, blitted onto every frame while the text stays the same; only read
+        ///     after it is built, never handed out.
+        /// </summary>
+        private Surface? _scoreSurface;
 
         /// <summary>Creates the env.</summary>
         /// <param name="renderMode">Gymnasium's <c>render_mode</c>: <see langword="null"/>, <c>"human"</c>, <c>"rgb_array"</c> or <c>"state_pixels"</c>.</param>
@@ -308,8 +335,25 @@ namespace Gym.Environments.Envs.Box2D {
         /// <summary>Gymnasium's <c>clock</c>: paces human rendering, created by the first render.</summary>
         public Clock? Clock { get; private set; }
 
-        /// <summary>Gymnasium's <c>surf</c>: the last 1000×800 frame drawn (by any mode, the observation's included).</summary>
-        public Surface? Surf { get; private set; }
+        /// <summary>
+        ///     Gymnasium's <c>surf</c>: the last 1000×800 frame drawn (by any mode, the observation's included), which is the
+        ///     env's own surface, live (DR-145); <see langword="null"/> before the first render and after <c>Dispose</c>.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     The env draws every frame into one surface it keeps (cleared, drawn, flipped in place), where Gymnasium makes two
+        ///     new ones per frame (<c>pygame.Surface</c>, then <c>transform.flip</c>): 3.2 MB a step. This property returns that
+        ///     surface itself, the same object for the env's life.
+        ///     </para>
+        ///     <para>
+        ///     Footgun, a recorded deviation from Gymnasium (DR-145): a held <c>Surf</c> changes under its holder, since the
+        ///     next render clears and redraws it, and drawing on it reaches nothing beyond that render's clear. Gymnasium's
+        ///     <c>env.surf</c> is a new surface per render that later renders never change. To keep a frame, copy it (blit it
+        ///     onto a new surface of the same size). A render that throws midway leaves the frame as far as it was drawn, as
+        ///     Gymnasium's attribute then holds its partly drawn new surface.
+        ///     </para>
+        /// </remarks>
+        public Surface? Surf => _canvas;
 
         /// <summary>Gymnasium's <c>isopen</c>: <see langword="true"/> until <see cref="Close"/> shuts a human window down.</summary>
         [PyName("isopen")]
@@ -482,12 +526,22 @@ namespace Gym.Environments.Envs.Box2D {
         /// <summary>The Python class this instance stands for: Gymnasium's <c>CarRacing</c> (DR-32).</summary>
         protected override string PythonClassName => "CarRacing";
 
-        /// <summary>Releases the kept observation along with the env's spaces.</summary>
+        /// <summary>
+        ///     Releases the kept observation along with the env's spaces, and drops the surfaces it keeps between renders (the
+        ///     1000×800 canvas, the shrink targets, the score's text), so <see cref="Surf"/> reads <see langword="null"/>
+        ///     from here on (DR-145: the live canvas clears on dispose).
+        /// </summary>
         /// <param name="disposing">Whether managed resources are released.</param>
+        /// <remarks>A holder of an earlier <see cref="Surf"/> keeps that surface and its last pixels; the env no longer refers to it.</remarks>
         protected override void Dispose(bool disposing) {
             if (disposing) {
                 _state?.Dispose();
                 _state = null;
+                _canvas = null;
+                _statePixels = null;
+                _videoPixels = null;
+                _scoreSurface = null;
+                _scoreText = null;
             }
 
             base.Dispose(disposing);
@@ -602,11 +656,9 @@ namespace Gym.Environments.Envs.Box2D {
 
             // self.surf = pygame.Surface((WINDOW_W, WINDOW_H)): the env's own canvas, cleared to a new surface's black rather
             // than allocated, since a 1000x800 surface is 3.2 MB on the large object heap every step (R3 of
-            // docs/plans/CSHARP_CODE_REVIEW.md). It is transient: Surf names it only until the flip below replaces it with the
-            // flipped surface, which stays a new object per render, as Gymnasium's self.surf is.
+            // docs/plans/CSHARP_CODE_REVIEW.md). Surf is this surface from now on, live (DR-145).
             Surface surf = _canvas ??= new Surface(WindowW, WindowH);
             surf.Fill(new Color(0, 0, 0));
-            Surf = surf;
             Car car = Car!;
 
             // computing transformations
@@ -622,8 +674,9 @@ namespace Gym.Environments.Envs.Box2D {
             RenderRoad(surf, zoom, trans, angle);
             car.Draw(surf, zoom, trans, angle, mode != "state_pixels_list" && mode != "state_pixels");
 
-            surf = Transform.Flip(surf, false, true);
-            Surf = surf;
+            // self.surf = pygame.transform.flip(self.surf, False, True), on the canvas itself (DR-144): the same pixels in
+            // place of Gymnasium's new 3.2 MB surface. A caller holding Surf sees the flip, as DR-145 accepts.
+            Transform.FlipInPlace(surf, false, true);
 
             // showing stats
             RenderIndicators(surf, WindowW, WindowH);
@@ -640,9 +693,9 @@ namespace Gym.Environments.Envs.Box2D {
             }
 
             if (mode == "rgb_array")
-                return CreateImageArray(surf, VideoW, VideoH);
+                return CreateImageArray(surf, _videoPixels ??= new Surface(VideoW, VideoH));
             if (mode == "state_pixels")
-                return CreateImageArray(surf, StateW, StateH);
+                return CreateImageArray(surf, _statePixels ??= new Surface(StateW, StateH));
             return null;
         }
 
@@ -654,14 +707,45 @@ namespace Gym.Environments.Envs.Box2D {
         /// <param name="zoom">Pixels per metre.</param>
         /// <param name="translation">The screen offset.</param>
         /// <param name="angle">The rotation.</param>
+        /// <remarks>
+        ///     Gymnasium rebuilds the playfield's polygon and the 400 grass patches every frame from constants; here they are
+        ///     built once (<see cref="FieldPolygon"/>, <see cref="GrassPolygons"/>) from the same expressions, so they hold the
+        ///     same doubles and a frame allocates none of them.
+        /// </remarks>
         private void RenderRoad(Surface surf, double zoom, (double X, double Y) translation, double angle) {
-            const double bounds = Playfield;
-            (double X, double Y)[] field = { (bounds, bounds), (bounds, -bounds), (-bounds, -bounds), (-bounds, bounds) };
-
             // draw background
-            DrawColoredPolygon(surf, field, _bgColor.Values, zoom, translation, angle, clip: false);
+            DrawColoredPolygon(surf, FieldPolygon, _bgColor.Values, zoom, translation, angle, clip: false);
 
             // draw grass patches
+            foreach ((double X, double Y)[] poly in GrassPolygons)
+                DrawColoredPolygon(surf, poly, _grassColor.Values, zoom, translation, angle);
+
+            // draw road
+            foreach (((double X, double Y)[] poly, double[] color) in _roadPoly) {
+                // color = [int(c) for c in color]: Python's int() truncates, and so does DrawColoredPolygon's (int) cast of
+                // each channel, which gives the same integer for every colour a tile can hold (a finite value well inside
+                // int), so the tile's own array is passed instead of a truncated copy per tile per frame.
+                DrawColoredPolygon(surf, poly, color, zoom, translation, angle);
+            }
+        }
+
+        /// <summary>
+        ///     The playfield's background polygon, <c>field</c> of Gymnasium's <c>_render_road</c>: the square of half-side
+        ///     <see cref="Playfield"/>, in its vertex order. Built once; only read.
+        /// </summary>
+        private static readonly (double X, double Y)[] FieldPolygon = {
+            (Playfield, Playfield), (Playfield, -Playfield), (-Playfield, -Playfield), (-Playfield, Playfield),
+        };
+
+        /// <summary>
+        ///     The 400 grass patches of Gymnasium's <c>_render_road</c>, in its order (x, then y, from -20 by 2), each its four
+        ///     corners as Gymnasium computes them. Built once; only read.
+        /// </summary>
+        private static readonly (double X, double Y)[][] GrassPolygons = BuildGrassPolygons();
+
+        /// <summary>Builds <see cref="GrassPolygons"/> with Gymnasium's expressions, so every corner is the double it computes each frame.</summary>
+        /// <returns>The patches.</returns>
+        private static (double X, double Y)[][] BuildGrassPolygons() {
             var grass = new List<(double X, double Y)[]>();
             for (int x = -20; x < 20; x += 2) {
                 for (int y = -20; y < 20; y += 2) {
@@ -672,15 +756,7 @@ namespace Gym.Environments.Envs.Box2D {
                 }
             }
 
-            foreach ((double X, double Y)[] poly in grass)
-                DrawColoredPolygon(surf, poly, _grassColor.Values, zoom, translation, angle);
-
-            // draw road
-            foreach (((double X, double Y)[] poly, double[] color) in _roadPoly) {
-                // color = [int(c) for c in color]: Python's int() truncates.
-                double[] truncated = color.Select(c => Math.Truncate(c)).ToArray();
-                DrawColoredPolygon(surf, poly, truncated, zoom, translation, angle);
-            }
+            return grass.ToArray();
         }
 
         /// <summary>
@@ -690,19 +766,32 @@ namespace Gym.Environments.Envs.Box2D {
         /// <param name="surf">The frame, already flipped.</param>
         /// <param name="w">The frame's width.</param>
         /// <param name="h">The frame's height.</param>
+        /// <remarks>
+        ///     Every bar's four corners go into the env's one reused list (<see cref="_indicatorPolygon"/>): each is drawn before
+        ///     the next is computed, so one list serves all eight polygons of a frame, where Gymnasium builds a list per bar.
+        /// </remarks>
         private void RenderIndicators(Surface surf, int w, int h) {
             double s = w / 40.0;
             double hh = h / 40.0;
             var color = new Color(0, 0, 0);
-            Draw.Polygon(surf, color, new List<(double X, double Y)> { (w, h), (w, h - 5 * hh), (0, h - 5 * hh), (0, h) });
+            List<(double X, double Y)> quad = _indicatorPolygon;
+            Draw.Polygon(surf, color, Quad((w, h), (w, h - 5 * hh), (0, h - 5 * hh), (0, h)));
 
-            List<(double X, double Y)> VerticalInd(int place, double val) => new() {
-                (place * s, h - (hh + hh * val)), ((place + 1) * s, h - (hh + hh * val)), ((place + 1) * s, h - hh), ((place + 0) * s, h - hh),
-            };
+            List<(double X, double Y)> VerticalInd(int place, double val) =>
+                Quad((place * s, h - (hh + hh * val)), ((place + 1) * s, h - (hh + hh * val)), ((place + 1) * s, h - hh), ((place + 0) * s, h - hh));
 
-            List<(double X, double Y)> HorizInd(int place, double val) => new() {
-                ((place + 0) * s, h - 4 * hh), ((place + val) * s, h - 4 * hh), ((place + val) * s, h - 2 * hh), ((place + 0) * s, h - 2 * hh),
-            };
+            List<(double X, double Y)> HorizInd(int place, double val) =>
+                Quad(((place + 0) * s, h - 4 * hh), ((place + val) * s, h - 4 * hh), ((place + val) * s, h - 2 * hh), ((place + 0) * s, h - 2 * hh));
+
+            // The reused list refilled with four corners, in order; the previous bar was drawn already.
+            List<(double X, double Y)> Quad((double X, double Y) a, (double X, double Y) b, (double X, double Y) c, (double X, double Y) d) {
+                quad.Clear();
+                quad.Add(a);
+                quad.Add(b);
+                quad.Add(c);
+                quad.Add(d);
+                return quad;
+            }
 
             Car car = Car!;
             b2Vec2 velocity = car.Hull!.LinearVelocity;
@@ -733,26 +822,39 @@ namespace Gym.Environments.Envs.Box2D {
         /// </summary>
         /// <param name="surf">The frame, already flipped.</param>
         /// <exception cref="InvalidOperationException">Thrown when the assembly lacks the embedded glyph data (a build that dropped the asset).</exception>
+        /// <remarks>
+        ///     The text's surface is kept with its text (<see cref="_scoreText"/>, <see cref="_scoreSurface"/>) and drawn again
+        ///     while the text is the same: Gymnasium renders the font every frame, but the same text renders the same pixels,
+        ///     and the score's text changes only every few steps (each step takes 0.1, the text shows whole points), so most
+        ///     frames skip the glyph layout and the surface's arrays (about 20 KB a step before).
+        /// </remarks>
         private void RenderScore(Surface surf) {
-            (byte[] indices, int width, int height) = ScoreFont.Embedded.RenderShaded(FormatScore(Reward));
-            // The shaded surface's palette runs from the background (black) to the foreground (white), so index i is (i, i, i).
-            byte[] bytes = new byte[width * height * 3];
-            for (int x = 0, j = 0; x < width; x++) {
-                for (int y = 0; y < height; y++, j += 3) {
-                    byte level = indices[y * width + x];
-                    bytes[j] = level;
-                    bytes[j + 1] = level;
-                    bytes[j + 2] = level;
+            string score = FormatScore(Reward);
+            if (_scoreSurface is null || !string.Equals(score, _scoreText, StringComparison.Ordinal)) {
+                (byte[] indices, int width, int height) = ScoreFont.Embedded.RenderShaded(score);
+                // The shaded surface's palette runs from the background (black) to the foreground (white), so index i is (i, i, i).
+                byte[] bytes = new byte[width * height * 3];
+                for (int x = 0, j = 0; x < width; x++) {
+                    for (int y = 0; y < height; y++, j += 3) {
+                        byte level = indices[y * width + x];
+                        bytes[j] = level;
+                        bytes[j + 1] = level;
+                        bytes[j + 2] = level;
+                    }
                 }
+
+                using NDArray flat = np.array(bytes);
+                using NDArray source = flat.reshape(width, height, 3);
+                // Cached only once built, so a text whose rendering throws is tried again on the next frame.
+                _scoreSurface = SurfArray.MakeSurface(source);
+                _scoreText = score;
             }
 
-            using NDArray flat = np.array(bytes);
-            using NDArray source = flat.reshape(width, height, 3);
-            Surface text = SurfArray.MakeSurface(source);
+            Surface text = _scoreSurface;
             // text_rect.center = (60, WINDOW_H - WINDOW_H * 2.5 / 40.0): pygame truncates the float, then centres with C's
             // integer halving of the size.
             int centerY = (int)(WindowH - WindowH * 2.5 / 40.0);
-            surf.Blit(text, 60 - width / 2, centerY - height / 2);
+            surf.Blit(text, 60 - text.Width / 2, centerY - text.Height / 2);
         }
 
         /// <summary>
@@ -788,29 +890,54 @@ namespace Gym.Environments.Envs.Box2D {
         /// <param name="translation">The screen offset.</param>
         /// <param name="angle">The rotation.</param>
         /// <param name="clip">Whether to skip a polygon none of whose vertices is near the frame.</param>
-        private static void DrawColoredPolygon(Surface surf, IReadOnlyList<(double X, double Y)> poly, IReadOnlyList<double> color, double zoom,
-                                               (double X, double Y) translation, double angle, bool clip = true) {
-            var screen = new List<(double X, double Y)>(poly.Count);
-            foreach ((double X, double Y) c in poly) {
-                Vector2 rotated = new Vector2(c.X, c.Y).RotateRad(angle);
+        /// <remarks>
+        ///     A frame draws about 700 polygons, so the screen-space vertices go into the env's one reused list
+        ///     (<see cref="_screenPolygon"/>) rather than a new list each, the vertices are read by index rather than through an
+        ///     enumerator, and the clip test is a loop rather than a LINQ <c>Any</c> (which boxes the list's enumerator on
+        ///     .NET 8); the vertices, the test and the pixels are unchanged.
+        /// </remarks>
+        private void DrawColoredPolygon(Surface surf, IReadOnlyList<(double X, double Y)> poly, IReadOnlyList<double> color, double zoom,
+                                        (double X, double Y) translation, double angle, bool clip = true) {
+            List<(double X, double Y)> screen = _screenPolygon;
+            screen.Clear();
+            for (int i = 0; i < poly.Count; i++) {
+                (double x, double y) = poly[i];
+                Vector2 rotated = new Vector2(x, y).RotateRad(angle);
                 screen.Add((rotated.X * zoom + translation.X, rotated.Y * zoom + translation.Y));
             }
 
             // This checks if the polygon is out of bounds of the screen, and we skip drawing if so.
-            if (!clip || screen.Any(coord => -MaxShapeDim <= coord.X && coord.X <= WindowW + MaxShapeDim && -MaxShapeDim <= coord.Y && coord.Y <= WindowH + MaxShapeDim)) {
+            if (!clip || AnyNearFrame(screen)) {
                 var c = new Color((byte)(int)color[0], (byte)(int)color[1], (byte)(int)color[2]);
                 GfxDraw.AAPolygon(surf, screen, c);
                 GfxDraw.FilledPolygon(surf, screen, c);
             }
         }
 
+        /// <summary>
+        ///     Gymnasium's clip test: whether any vertex lies within <see cref="MaxShapeDim"/> of the 1000×800 frame on both
+        ///     axes (Python's <c>any(... for coord in poly)</c>, stopping at the first).
+        /// </summary>
+        /// <param name="screen">The vertices in screen pixels.</param>
+        /// <returns><see langword="true"/> when the polygon may show and is drawn.</returns>
+        private static bool AnyNearFrame(List<(double X, double Y)> screen) {
+            foreach ((double x, double y) in screen) {
+                if (-MaxShapeDim <= x && x <= WindowW + MaxShapeDim && -MaxShapeDim <= y && y <= WindowH + MaxShapeDim)
+                    return true;
+            }
+
+            return false;
+        }
+
         /// <summary>Gymnasium's <c>_create_image_array</c>: the frame shrunk with pygame's <c>smoothscale</c>, as <c>(height, width, 3)</c> RGB.</summary>
         /// <param name="screen">The frame.</param>
-        /// <param name="width">The image's width.</param>
-        /// <param name="height">The image's height.</param>
+        /// <param name="scaled">
+        ///     The env's own surface of the image's size (<see cref="_statePixels"/> or <see cref="_videoPixels"/>), every pixel
+        ///     overwritten by the shrink, as pygame's <c>dest_surface</c> is: a new 96×96 surface every step was 37 KB.
+        /// </param>
         /// <returns>A new array the caller owns.</returns>
-        private static NDArray CreateImageArray(Surface screen, int width, int height) {
-            Surface scaled = Transform.Smoothscale(screen, width, height);
+        private static NDArray CreateImageArray(Surface screen, Surface scaled) {
+            Transform.SmoothscaleInto(screen, scaled);
             return SurfArray.ToRgbArray(scaled);
         }
 

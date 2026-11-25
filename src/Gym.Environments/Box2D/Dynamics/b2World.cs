@@ -17,7 +17,9 @@
 */
 // Altered source version (Gym.NET, 2026-11-10): Box2D/Dynamics/b2World.h and b2World.cpp of pybox2d 2.3.10's bundled
 // Box2D 2.3.0, translated to C#. The C++ API lives in the internal members below; the pybox2d-shaped public surface is in
-// Facade/b2World.Facade.cs. The block and stack allocators, the profile timers, debug drawing and Dump are left out.
+// Facade/b2World.Facade.cs. The block and stack allocators, the profile timers, debug drawing and Dump are left out;
+// what the stack allocator gave a step (the islands, their solver and the island search's stack) the world keeps and
+// reuses from step to step instead (Gym.NET, 2026-11-24).
 using static Gym.Box2D.b2Math;
 using static Gym.Box2D.b2Settings;
 
@@ -81,6 +83,21 @@ namespace Gym.Box2D {
 
         /// <summary>The step profile (always zero in this port).</summary>
         internal b2Profile m_profile;
+
+        /// <summary>
+        ///     The island <see cref="Solve"/> refills for every awake island of every step: C++ builds it on the stack over
+        ///     arrays from the world's stack allocator, which keeps its memory between steps, so the world keeps it too.
+        /// </summary>
+        private readonly b2Island m_island = new b2Island(0, 0, 0, null);
+
+        /// <summary>The time-of-impact island <see cref="SolveTOI"/> refills for every TOI event, kept for the same reason.</summary>
+        private readonly b2Island m_toiIsland = new b2Island(2 * b2_maxTOIContacts, b2_maxTOIContacts, 0, null);
+
+        /// <summary>
+        ///     <see cref="Solve"/>'s depth-first stack of bodies, kept between steps and grown to the body count (C++ takes it
+        ///     from the stack allocator); only the slots below the walk's count are meaningful.
+        /// </summary>
+        private b2Body[] m_islandStack = System.Array.Empty<b2Body>();
 
         /// <summary>A world with the given gravity: warm starting, continuous physics and sleeping on, forces cleared after each step.</summary>
         /// <param name="gravity">The gravity vector.</param>
@@ -366,8 +383,9 @@ namespace Gym.Box2D {
         /// <param name="step">The step.</param>
         /// <exception cref="NumSharp.AssertionError">Thrown on an inconsistent island (an inactive body in it, a stack overflow).</exception>
         internal void Solve(in b2TimeStep step) {
-            // Size the island for the worst case.
-            var island = new b2Island(m_bodyCount, m_contactManager.m_contactCount, m_jointCount, m_contactManager.m_contactListener);
+            // Size the island for the worst case: the kept island takes these capacities, as C++'s new island would.
+            b2Island island = m_island;
+            island.Reset(m_bodyCount, m_contactManager.m_contactCount, m_jointCount, m_contactManager.m_contactListener);
 
             // Clear all the island flags.
             for (b2Body? b = m_bodyList; b != null; b = b.m_next)
@@ -377,9 +395,12 @@ namespace Gym.Box2D {
             for (b2Joint? j = m_jointList; j != null; j = j.m_next)
                 j.m_islandFlag = false;
 
-            // Build and simulate all awake islands.
+            // Build and simulate all awake islands. The stack is the world's, grown to the body count; stackSize stays the
+            // count, as C++ allocates it, so the overflow assertion below fires where C++'s would.
             int stackSize = m_bodyCount;
-            var stack = new b2Body[stackSize];
+            if (m_islandStack.Length < stackSize)
+                m_islandStack = new b2Body[System.Math.Max(stackSize, m_islandStack.Length * 2)];
+            b2Body[] stack = m_islandStack;
             for (b2Body? seed = m_bodyList; seed != null; seed = seed.m_next) {
                 if ((seed.m_flags & b2Body.e_islandFlag) != 0)
                     continue;
@@ -478,6 +499,11 @@ namespace Gym.Box2D {
                 }
             }
 
+            // The kept island and stack would otherwise hold this step's bodies, contacts and joints until a later step
+            // overwrote their slots, keeping bodies a reset destroys alive; C++'s stack allocator holds raw pointers instead.
+            island.ReleaseReferences();
+            System.Array.Clear(stack, 0, stackSize);
+
             {
                 // Synchronize fixtures, check for out of range bodies.
                 for (b2Body? b = m_bodyList; b != null; b = b.GetNext()) {
@@ -504,7 +530,9 @@ namespace Gym.Box2D {
         /// <param name="step">The step.</param>
         /// <exception cref="NumSharp.AssertionError">Thrown on an inconsistent sweep (a body already at the end of the step).</exception>
         internal void SolveTOI(in b2TimeStep step) {
-            var island = new b2Island(2 * b2_maxTOIContacts, b2_maxTOIContacts, 0, m_contactManager.m_contactListener);
+            // C++'s b2Island island(2 * b2_maxTOIContacts, b2_maxTOIContacts, 0, ...), on the world's kept TOI island.
+            b2Island island = m_toiIsland;
+            island.Reset(2 * b2_maxTOIContacts, b2_maxTOIContacts, 0, m_contactManager.m_contactListener);
 
             if (m_stepComplete) {
                 for (b2Body? b = m_bodyList; b != null; b = b.m_next) {
@@ -661,10 +689,10 @@ namespace Gym.Box2D {
                     bB.m_flags |= b2Body.e_islandFlag;
                     minContact.m_flags |= b2Contact.e_islandFlag;
 
-                    // Get contacts on bodyA and bodyB.
-                    b2Body[] bodies = { bA, bB };
+                    // Get contacts on bodyA and bodyB. C++'s b2Body* bodies[2] = {bA, bB} is a stack array; picking the body
+                    // by index visits the same two without allocating an array for every TOI event.
                     for (int i = 0; i < 2; ++i) {
-                        b2Body body = bodies[i];
+                        b2Body body = i == 0 ? bA : bB;
                         if (body.m_type == b2BodyType.b2_dynamicBody) {
                             for (b2ContactEdge? ce = body.m_contactList; ce != null; ce = ce.next) {
                                 if (island.m_bodyCount == island.m_bodyCapacity)
@@ -765,6 +793,9 @@ namespace Gym.Box2D {
                     }
                 }
             }
+
+            // Both ways out of the loop end here: drop the last TOI island's references, as Solve drops its island's.
+            island.ReleaseReferences();
         }
 
         /// <summary>
