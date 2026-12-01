@@ -7,10 +7,11 @@
     <LangVersion>latest</LangVersion>
     <PackageRequireLicenseAcceptance>true</PackageRequireLicenseAcceptance>
     <PackageId>Gym.NET.Rendering.WinForm</PackageId>
-    <!-- 1.0.1, the release after 1.0.0+rc1 (decision D25: NuGet read 1.0.0+rc1 as the stable 1.0.0, and nuget.org cannot
-         hold a second 1.0.0). The five packages share one version: bump them together, and nuget.yml checks each
+    <!-- 1.0.1+rc1, the release after 1.0.0+rc1 and labelled as it was (decision D26): NuGet ignores the +rc1 build
+         metadata, so every client reads these as the stable 1.0.1, as it read 1.0.0+rc1 as 1.0.0, which nuget.org
+         cannot hold twice (D25). The five packages share one version: bump them together, and nuget.yml checks each
          against the release's tag. -->
-    <Version>1.0.1</Version>
+    <Version>1.0.1+rc1</Version>
     <Authors>Eli Belash</Authors>
     <Company>SciSharp STACK</Company>
     <Product>Gym.NET.Rendering.WinForm</Product>

@@ -1,6 +1,6 @@
-# Gym.NET 1.0.1
+# Gym.NET 1.0.1+rc1
 
-Gym.NET 1.0.1 is the first 1.0 on nuget.org. It is 1.0.0+rc1, which shipped on GitHub only, plus Gymnasium's five JAX environments, a `wrappers` list on `Gymnasium.Make`, steps that allocate up to 406 times less, a page for each environment the showreel plays, and the fixes that checking every open GitHub issue against 1.0.0 turned up.
+Gym.NET 1.0.1+rc1 is the first 1.0 on nuget.org. It is 1.0.0+rc1, which shipped on GitHub only, plus Gymnasium's five JAX environments, a `wrappers` list on `Gymnasium.Make`, steps that allocate up to 406 times less, a page for each environment the showreel plays, and the fixes that checking every open GitHub issue against 1.0.0 turned up.
 For the same seed and actions, every environment still returns Gymnasium v1.4.0's observations, rewards, flags and infos bit for bit, checked by a parity suite that runs Gymnasium inside the test process.
 Coming from 0.2.0, read the [1.0.0 release notes](https://github.com/SciSharp/Gym.NET/blob/master/docs/releases/RELEASE_1.0.0.md) and the [migration guide](https://github.com/SciSharp/Gym.NET/blob/master/docs/guides/migrating_to_1.0.md) first: 1.0 replaced 0.2's API, which followed gym before 0.26, with Gymnasium's.
 
@@ -12,9 +12,11 @@ Coming from 0.2.0, read the [1.0.0 release notes](https://github.com/SciSharp/Gy
 - **Frames** - InvertedPendulum's and InvertedDoublePendulum's MuJoCo frames now equal Gymnasium's byte for byte, and the Avalonia and WinForms windows show one screen pixel per frame pixel at any display scaling.
 - **2 fixes from the GitHub issues** - [#14](https://github.com/SciSharp/Gym.NET/issues/14): a .NET Framework or .NET 6 project gets NuGet's NU1202 at install again, not a build error; [#22](https://github.com/SciSharp/Gym.NET/issues/22): closing a human-mode window with its X no longer throws from the next step or ends the app.
 - **Documentation** - 23 environment pages, every C# sample beside its Gymnasium twin, 25 example projects, and 12 published expert agents.
+- **Release candidate 1, `1.0.1+rc1`** - labelled as 1.0.0+rc1 was: NuGet ignores the `+rc1` build metadata, so to every NuGet client these are the stable 1.0.1 packages.
+- **4,484 unit tests** pass on net8.0, net10.0 and net11.0, in Debug and Release.
 - **Published through trusted publishing** - no API key stored anywhere, and no README embedded, so each version's README tab on nuget.org carries its release notes.
 - **1 new package on nuget.org** - **Gym.NET.Rendering**.
-- **1 breaking change** - a binary one: code compiled against 1.0.0+rc1 is rebuilt against 1.0.1.
+- **1 breaking change** - a binary one: code compiled against 1.0.0+rc1 is rebuilt against 1.0.1+rc1.
 
 ### 📦 New NuGet Packages
 - **Gym.NET.Rendering** - pygame's drawing in managed C#, which **Gym.NET.Environments** depends on; on nuget.org for the first time.
@@ -24,8 +26,8 @@ Coming from 0.2.0, read the [1.0.0 release notes](https://github.com/SciSharp/Gy
   <summary>Show All</summary>
 
 ### 📦 New NuGet Packages
-- **Gym.NET.Rendering** - the rasterizer behind the `rgb_array` frames, equal to pygame-ce's pixels, and Gymnasium's `play`; it shipped with 1.0.0+rc1 on GitHub and reaches nuget.org with 1.0.1, a dependency of **Gym.NET.Environments**.
-- Versions - the five packages share 1.0.1. 1.0.0+rc1, which NuGet reads as 1.0.0, stays on its GitHub release only, so nuget.org goes from 0.2.0 to 1.0.1.
+- **Gym.NET.Rendering** - the rasterizer behind the `rgb_array` frames, equal to pygame-ce's pixels, and Gymnasium's `play`; it shipped with 1.0.0+rc1 on GitHub and reaches nuget.org with 1.0.1+rc1, a dependency of **Gym.NET.Environments**.
+- Versions - the five packages share `1.0.1+rc1`, which NuGet reads as 1.0.1. 1.0.0+rc1, which NuGet reads as 1.0.0, stays on its GitHub release only, so nuget.org goes from 0.2.0 to 1.0.1+rc1.
 
 ### 📊 Dashboards & Docs
 - Environment pages - 23 of them, for the environments the showreel plays and MountainCarContinuous (FrozenLake8x8 and BipedalWalkerHardcore are sections of their siblings' pages), in Gymnasium's order and more: an infobox playing the env's own seeded episode, a quick start, the episode's anatomy, how it works with a labelled frame, the spaces, rewards, start and end, every argument with its Python name, the info keys, rendering, code, agents, variants, parity and performance.
@@ -56,8 +58,8 @@ Coming from 0.2.0, read the [1.0.0 release notes](https://github.com/SciSharp/Gy
 - Bytes a step, the managed allocations of the same loop over 2,000 steps - CarRacing 3,631,032 to 8,931, BipedalWalker 35,071 to 2,651, Pendulum 11,088 to 1,249, LunarLander 8,993 to 4,886: `Box.Sample` draws without NumSharp's temporaries, Box2D's scratch lives on the stack and in the world, and CarRacing writes its frame in place; every observation, reward and frame is unchanged.
 
 ### 🎯 Parity & Fixes
-- [#14](https://github.com/SciSharp/Gym.NET/issues/14), .NET Framework - **Gym.NET.Environments** 1.0.0 packed its registration targets as a framework-neutral asset, so a net472 or net6.0 project installed it without NU1202, got no library and failed to build (CS0234, CS0400); 1.0.1 packs them for net8.0 and later, and NuGet refuses older frameworks at install with NU1202, naming the supported ones. .NET Framework stays unsupported.
-- [#22](https://github.com/SciSharp/Gym.NET/issues/22), the WinForms window - 0.2.0's freeze (a blank window and a hung app when the env ran on a WinForms UI thread) is gone since 1.0.0; 1.0.1 fixes the rest: the user's X closes the window, the env keeps stepping, its later frames are dropped without an error, and disposing the env no longer ends the app's own message loop. The Avalonia window drops frames after the X the same way.
+- [#14](https://github.com/SciSharp/Gym.NET/issues/14), .NET Framework - **Gym.NET.Environments** 1.0.0 packed its registration targets as a framework-neutral asset, so a net472 or net6.0 project installed it without NU1202, got no library and failed to build (CS0234, CS0400); 1.0.1+rc1 packs them for net8.0 and later, and NuGet refuses older frameworks at install with NU1202, naming the supported ones. .NET Framework stays unsupported.
+- [#22](https://github.com/SciSharp/Gym.NET/issues/22), the WinForms window - 0.2.0's freeze (a blank window and a hung app when the env ran on a WinForms UI thread) is gone since 1.0.0; 1.0.1+rc1 fixes the rest: the user's X closes the window, the env keeps stepping, its later frames are dropped without an error, and disposing the env no longer ends the app's own message loop. The Avalonia window drops frames after the X the same way.
 - Deliberate difference - Gymnasium's pygame window ignores its X while an env renders; Gym.NET's windows close on it.
 - MuJoCo frames - the rasterizer's facing test is exact (a float32 area turned slivers of a few thousandths of a pixel around), so InvertedPendulum's and InvertedDoublePendulum's frames, v4 and v5, equal Gymnasium's byte for byte; the other families' frames stay within their measured baseline.
 - Windows at any scaling - the WinForms window is per-monitor DPI aware and the Avalonia window sizes itself in the monitor's scale, so the screen holds the frame's own bytes at 100%, 125%, 150% and 175%.
@@ -65,11 +67,12 @@ Coming from 0.2.0, read the [1.0.0 release notes](https://github.com/SciSharp/Gy
 ### 🧰 Testing & Tooling
 - Trusted publishing - a workflow run by hand for a release's tag builds the five packages as a release is built, checks each version against the tag, attaches them and their SHA-256 files to the GitHub release, and pushes them with a one-hour key from nuget.org's trusted publishing; no key is stored.
 - Package guards - `GYMNET0012` fails the pack of a project that embeds a README (each version's README tab stays editable on nuget.org), and `GYMNET0013` one that packs a build asset outside a framework folder.
+- The unit suite - 4,484 of 4,509 pass on each framework, in Debug and Release, on CI; the other 25 skip: 24 data rows where Gymnasium's own tests call `pytest.skip`, and the MP4 writer's test, on a machine without ffmpeg.
 - Window tests - a WinForms and an Avalonia cell click a window's X as a user does and check the app's own message loop survives; on a clean Windows 11 desktop every window test passes (WinForms 45 of 45, Avalonia 45 of 45).
 
 ### 💥 Breaking Changes
-- Recompile against 1.0.1 - every `Gymnasium.Make` overload gained a last optional parameter, `wrappers`: source code compiles unchanged, but a binary built against 1.0.0+rc1 that calls `Make` stops with `MissingMethodException` until it is rebuilt.
-- From 0.2.0 - 1.0's breaking changes are in the [1.0.0 release notes](https://github.com/SciSharp/Gym.NET/blob/master/docs/releases/RELEASE_1.0.0.md): move every Gym.NET package to 1.0.1 at once, replace NumSharp.Lite with NumSharp 0.81.0, and target .NET 8 or later.
+- Recompile against 1.0.1+rc1 - every `Gymnasium.Make` overload gained a last optional parameter, `wrappers`: source code compiles unchanged, but a binary built against 1.0.0+rc1 that calls `Make` stops with `MissingMethodException` until it is rebuilt.
+- From 0.2.0 - 1.0's breaking changes are in the [1.0.0 release notes](https://github.com/SciSharp/Gym.NET/blob/master/docs/releases/RELEASE_1.0.0.md): move every Gym.NET package to 1.0.1+rc1 at once, replace NumSharp.Lite with NumSharp 0.81.0, and target .NET 8 or later.
 
 </details>
 

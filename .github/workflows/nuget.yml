@@ -1,6 +1,6 @@
 # Publishes Gym.NET's five packages to nuget.org through trusted publishing (DR-155): no API key is stored anywhere.
 #
-# Run by hand, for a tag whose GitHub release already exists (Actions > NuGet > Run workflow, tag "v1.0.1"): the
+# Run by hand, for a tag whose GitHub release already exists (Actions > NuGet > Run workflow, tag "v1.0.1+rc1"): the
 # maintainer runs the push, the workflow does the rest. One job builds the five packages from the tag as a release is
 # built (Release, ContinuousIntegrationBuild=true, so GYMNET0011 stops it on an SDK without .NET 11 and GYMNET0012/0013
 # guard the package layout), checks that each version is the tag's, and attaches the nupkgs and their SHA-256 files to
@@ -23,7 +23,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "The release tag to publish, as v1.0.1; its GitHub release must exist"
+        description: "The release tag to publish, as v1.0.1+rc1; its GitHub release must exist"
         required: true
 
 permissions:
@@ -72,7 +72,8 @@ jobs:
           }
           "NUPKGS=$out" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      # Exactly the five ids, each at the tag's version: a stale csproj version or a stray package stops the push.
+      # Exactly the five ids, each at the tag's version: a stale csproj version or a stray package stops the push. The
+      # tag's build metadata goes (v1.0.1+rc1 -> 1.0.1): NuGet names each nupkg by the version without it.
       - name: Check the packages against the tag
         shell: pwsh
         run: |
