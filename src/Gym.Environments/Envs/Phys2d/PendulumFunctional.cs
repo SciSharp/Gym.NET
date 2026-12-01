@@ -26,7 +26,7 @@ namespace Gym.Environments.Envs.Phys2d {
     /// <remarks>
     ///     Footgun, as in Gymnasium: the env never passes params, so its functions run with the defaults compiled in;
     ///     passing a params value runs Gymnasium's other compiled program (the params traced as inputs, so
-    ///     <c>3 * g / (2 * l)</c> and <c>3 / (m * l**2)</c> are computed in float32), whose last bits can differ (DR-126).
+    ///     <c>3 * g / (2 * l)</c> and <c>3 / (m * l**2)</c> are computed in float32), whose last bits can differ (DR-151).
     ///     <para>Reference: <see href="https://github.com/Farama-Foundation/Gymnasium/blob/8ba8c3a63bb4e000b7f33923f43d292acac07be1/gymnasium/envs/phys2d/pendulum.py#L30">gymnasium/envs/phys2d/pendulum.py</see>.</para>
     /// </remarks>
     public sealed record PendulumParams(
@@ -64,7 +64,7 @@ namespace Gym.Environments.Envs.Phys2d {
     ///     Pendulum as pure functions in JAX's float32 (Gymnasium's phys2d <c>PendulumFunctional</c>), the core of
     ///     <see cref="PendulumJaxEnv"/> and <see cref="PendulumJaxVectorEnv"/>: a pendulum swung up by a torque clipped to
     ///     [-2, 2], its speed clipped to [-8, 8], never ending. Each function computes what Gymnasium's jitted function returns,
-    ///     bit for bit (DR-125, DR-126): XLA's compiled program written out with <see cref="XlaMath"/>.
+    ///     bit for bit (DR-150, DR-151): XLA's compiled program written out with <see cref="XlaMath"/>.
     /// </summary>
     /// <remarks>
     ///     <para>

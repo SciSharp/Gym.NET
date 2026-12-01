@@ -138,7 +138,7 @@ namespace Gym.Environments.Envs.Tabular {
         /// <remarks>
         ///     The caller computes <c>max(minval, floats * (maxval - minval) + minval)</c> itself, because whether that
         ///     multiply-add is fused belongs to the compiled program that called <c>uniform</c> (it is, in every phys2d program
-        ///     measured, DR-126).
+        ///     measured, DR-151).
         ///     Reference: <see href="https://github.com/jax-ml/jax/blob/jax-v0.12.1/jax/_src/random/core.py#L737">jax/_src/random/core.py (_uniform)</see>.
         /// </remarks>
         internal static float[] UniformUnit((uint K1, uint K2) key, int count) {

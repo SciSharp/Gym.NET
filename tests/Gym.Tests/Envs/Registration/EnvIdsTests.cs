@@ -10,7 +10,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Gym.Tests.Envs.Registration {
     /// <summary>
-    ///     Pins DR-88 as DR-124 reads it: <c>Gymnasium.Envs</c> holds one constant per id Gym.NET.Environments registers with an
+    ///     Pins DR-88 as DR-149 reads it: <c>Gymnasium.Envs</c> holds one constant per id Gym.NET.Environments registers with an
     ///     env class, each named after its id (<c>"CartPole-v1"</c> is <c>CartPoleV1</c>) and holding the id's exact string,
     ///     and nothing else; the 19 ids Gymnasium registers only to refuse them have none.
     /// </summary>
@@ -25,14 +25,14 @@ namespace Gym.Tests.Envs.Registration {
 
         /// <summary>
         ///     The ids whose entry point is one of Gym.NET.Environments' classes: the built-in registrations, whatever other
-        ///     tests registered beside them, less the 19 refusing ids, whose entry point is a function (DR-124).
+        ///     tests registered beside them, less the 19 refusing ids, whose entry point is a function (DR-149).
         /// </summary>
         /// <returns>The ids.</returns>
         private static HashSet<string> BuiltInIds() {
             GymEnvironments.Register();
             Assembly environments = typeof(CartPoleEnv).Assembly;
             // Ids other tests register live in namespaces ("test/..."); the built-in ones have none but Gymnasium's own
-            // "tabular/" and "phys2d/" (its JAX envs, DR-121, DR-125).
+            // "tabular/" and "phys2d/" (its JAX envs, DR-121, DR-150).
             return EnvRegistry.Registry.Where(pair => (!pair.Key.Contains('/') || pair.Key.StartsWith("tabular/", StringComparison.Ordinal)
                                                        || pair.Key.StartsWith("phys2d/", StringComparison.Ordinal))
                                                       && pair.Value.EntryPoint is Type type && type.Assembly == environments)
@@ -67,7 +67,7 @@ namespace Gym.Tests.Envs.Registration {
         }
 
         /// <summary>
-        ///     DR-124: the 19 ids Gymnasium registers only to refuse them are registered, with function entry points, and no
+        ///     DR-149: the 19 ids Gymnasium registers only to refuse them are registered, with function entry points, and no
         ///     constant names them (Pusher-v4, a class that refuses, keeps its constant).
         /// </summary>
         [TestMethod]

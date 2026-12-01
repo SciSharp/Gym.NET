@@ -92,11 +92,11 @@ refs/Gym.NET/
 │   │   │                          #   records, BlackJackParams; CliffWalkingJaxEnv/BlackJackJaxEnv (tabular/*-v0, FunctionalJaxEnv's key handling
 │   │   │                          #   inlined); internal JaxRandom (threefry2x32, PRNGKey, split, randint, choice as JAX 0.12.1), JaxArray, JaxJit
 │   │   │                          #   (public as Jax.Jit)
-│   │   ├── Envs/Phys2d/           # Gymnasium's JAX phys2d envs, the core inlined (DR-125…DR-127): CartPoleFunctional/PendulumFunctional
+│   │   ├── Envs/Phys2d/           # Gymnasium's JAX phys2d envs, the core inlined (DR-150…DR-152): CartPoleFunctional/PendulumFunctional
 │   │   │                          #   (FuncEnv; XLA's compiled programs written out: FMA exactly where XLA fuses, its folded constants)
 │   │   │                          #   with CartPoleParams/PendulumParams; CartPoleJaxEnv/PendulumJaxEnv (phys2d/*-v0/v1) and their vector
 │   │   │                          #   envs (FunctionalJaxVectorEnv's lines inlined over the vmapped FuncEnv, DR-134: a key per env, NEXT_STEP
-│   │   │                          #   autoreset with Gymnasium's quirks, the time limit; CartPole's measured remainder rules, DR-127 and,
+│   │   │                          #   autoreset with Gymnasium's quirks, the time limit; CartPole's measured remainder rules, DR-152 and,
 │   │   │                          #   with params, DR-135: VmappedTransition, VmappedInitial); internal XlaMath (XLA's float32
 │   │   │                          #   sin/cos and complex64 sign, DR-132; flush-to-zero), Phys2dShapes (JAX's broadcasting), Phys2dValues
 │   │   ├── Envs/MuJoCo/           # MujocoEnv (the base: model by bundled name, SetState, DoSimulation, the resets' noise) and Gymnasium's 22
@@ -131,7 +131,7 @@ refs/Gym.NET/
 │   │   │                          #   glyphs recorded from pygame by tools/parity/record_score_font.py and embedded as Assets/fonts/freesansbold-42.json:
 │   │   │                          #   every text f"{reward:04.0f}" can show, NaN and the infinities included, DR-27, DR-48)
 │   │   ├── GymEnvironments.cs     # Register(): the built-in ids, from a module initializer (DR-12; GYMNET_DISABLE_ENV_REGISTRATION disarms it, DR-14),
-│   │   │                          #   and Gymnasium's 19 refusing ids (MuJoCo v2/v3, GymV21/V26Environment-v0: ImportError, no constants; DR-124)
+│   │   │                          #   and Gymnasium's 19 refusing ids (MuJoCo v2/v3, GymV21/V26Environment-v0: ImportError, no constants; DR-149)
 │   │   └── buildTransitive/       # Gym.NET.Environments.targets: the app-side registration initializer (DR-17)
 │   │
 │   ├── Gym.Rendering.Avalonia/    # Cross-platform GUI rendering (AvaloniaEnvViewer, StaticAvaloniaApp); keyboard and mouse input (IInteractiveEnvViewer: play; MuJoCo's window, DR-70);
@@ -276,7 +276,7 @@ dotnet test tests/Gym.Tests/Gym.Tests.csproj --filter "FullyQualifiedName~LunarL
 
 `tests/Gym.Tests.Parity` embeds CPython (pythonnet) and compares Gym.NET with `refs/Gymnasium` byte for byte and pixel for
 pixel, on the reference stack pinned in `tools/parity/manifest.json` (Python 3.12, NumPy 2.4.2, pygame-ce 2.5.8, Box2D
-2.3.10, OpenCV 4.13.0, MuJoCo 4.0.0, JAX 0.12.1 with Flax 0.12.12 for the tabular and phys2d JAX envs, DR-122; the phys2d cells need an x86-64 CPU with FMA, DR-126). Cells Gym.NET does not pass yet are `[OpenBugs("B-xx")]` (NumSharp's convention): gated runs exclude them. Full
+2.3.10, OpenCV 4.13.0, MuJoCo 4.0.0, JAX 0.12.1 with Flax 0.12.12 for the tabular and phys2d JAX envs, DR-122; the phys2d cells need an x86-64 CPU with FMA, DR-151). Cells Gym.NET does not pass yet are `[OpenBugs("B-xx")]` (NumSharp's convention): gated runs exclude them. Full
 guide: `tests/Gym.Tests.Parity/CLAUDE.md`; design: `docs/plans/GYM_PARITY_INTEROP_TESTING.md`. An interpreter without the
 `mujoco` or `jax` package fails the stack check: create the venv with `tools/parity/setup_venv.ps1`, which installs them
 (an existing venv: `pip install -r tools/parity/requirements.txt`).

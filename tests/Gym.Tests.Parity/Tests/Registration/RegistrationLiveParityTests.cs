@@ -109,7 +109,7 @@ namespace Gym.Tests.Parity.Tests.Registration {
         public void Make_Tabular_StackAndSpecs_MatchGymnasium(string id) => AssertStackAndSpecsSame(id);
 
         /// <summary>
-        ///     The phys2d JAX ids (DR-125): <c>str(make(id))</c>, <c>TimeLimit(OrderEnforcing(...))</c> without the passive
+        ///     The phys2d JAX ids (DR-150): <c>str(make(id))</c>, <c>TimeLimit(OrderEnforcing(...))</c> without the passive
         ///     checker, and the printed specs of the stack and of the unwrapped env (a namespaced id, Gymnasium's limits and
         ///     thresholds, <c>disable_env_checker=True</c>).
         /// </summary>
@@ -139,7 +139,7 @@ namespace Gym.Tests.Parity.Tests.Registration {
             }), Outcome.Returned(ValueFacts.FromText(dotnet.Unwrapped.Spec!.Pprint(disablePrint: true)!)));
         }
 
-        /// <summary>The 19 ids Gymnasium registers only to refuse them (DR-124), in Gymnasium's registration order.</summary>
+        /// <summary>The 19 ids Gymnasium registers only to refuse them (DR-149), in Gymnasium's registration order.</summary>
         public static IEnumerable<object[]> RefusingIds => new[] {
             "Reacher-v2", "Pusher-v2", "InvertedPendulum-v2", "InvertedDoublePendulum-v2", "HalfCheetah-v2", "HalfCheetah-v3",
             "Hopper-v2", "Hopper-v3", "Swimmer-v2", "Swimmer-v3", "Walker2d-v2", "Walker2d-v3", "Ant-v2", "Ant-v3",
@@ -147,7 +147,7 @@ namespace Gym.Tests.Parity.Tests.Registration {
         }.Select(id => new object[] { id });
 
         /// <summary>
-        ///     The ids Gymnasium registers only to refuse them (DR-124): <c>make(id)</c>'s warnings, every one recorded (the
+        ///     The ids Gymnasium registers only to refuse them (DR-149): <c>make(id)</c>'s warnings, every one recorded (the
         ///     MuJoCo ids' out-of-date notice), and its refusal (<c>ImportError</c>, Gymnasium's text); <c>spec(id)</c> printed
         ///     whole (<c>pprint(print_all=True)</c>, the entry point included); and <c>to_json</c>'s refusal of a function entry
         ///     point. Python prints a function with its object's address and Gym.NET with a stand-in, so both are masked.

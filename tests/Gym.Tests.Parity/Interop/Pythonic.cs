@@ -3151,7 +3151,7 @@ namespace Gym.Tests.Parity {
                     }
                 }
 
-                /// <summary><c>gymnasium.envs.phys2d</c>: the JAX phys2d envs, their functional cores, params and vector envs (DR-125).</summary>
+                /// <summary><c>gymnasium.envs.phys2d</c>: the JAX phys2d envs, their functional cores, params and vector envs (DR-150).</summary>
                 internal static class phys2d {
                     /// <summary><c>gymnasium.envs.phys2d.cartpole</c>.</summary>
                     internal static class cartpole {

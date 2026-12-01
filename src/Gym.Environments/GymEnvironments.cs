@@ -43,7 +43,7 @@ namespace Gym.Environments {
     ///     CartPole's two register <c>CartPoleVectorEnv</c> as their vectorized entry point.
     ///     </para>
     ///     <para>
-    ///     Gymnasium's 19 ids that only refuse register too (DR-124): the 17 MuJoCo v2 and v3 ids (Reacher-v2 ...
+    ///     Gymnasium's 19 ids that only refuse register too (DR-149): the 17 MuJoCo v2 and v3 ids (Reacher-v2 ...
     ///     HumanoidStandup-v2, each beside its family's newer versions) and GymV21Environment-v0 and GymV26Environment-v0 at the
     ///     end, each with a function entry point that raises Gymnasium's <c>ImportError</c>, so <c>make</c>, <c>spec</c> and
     ///     the registry answer as Gymnasium's do. <c>Gymnasium.Envs</c> has no constants for them: it names the ids registered
@@ -94,7 +94,7 @@ namespace Gym.Environments {
 
             // Phys2d (jax classic control)
             // ----------------------------------------
-            // Gymnasium's JAX CartPole and Pendulum, XLA's float32 programs written out (DR-125, DR-126): no passive checker,
+            // Gymnasium's JAX CartPole and Pendulum, XLA's float32 programs written out (DR-150, DR-151): no passive checker,
             // and each vectorizes natively, so MakeVec builds its vector env (with the spec's step limit) unless asked otherwise.
 
             EnvRegistry.Register("phys2d/CartPole-v0", typeof(CartPoleJaxEnv), vectorEntryPoint: typeof(CartPoleJaxVectorEnv), maxEpisodeSteps: 200,
@@ -141,7 +141,7 @@ namespace Gym.Environments {
             // ----------------------------------------
             // Gym.NET's own engine, bit for bit with MuJoCo 4.0.0 (DR-61, DR-64), on Gymnasium's embedded models (DR-63).
             // Gymnasium's v2/v3 ids only point at gymnasium-robotics: they register with the refusing function, as in
-            // Gymnasium (DR-124), one delegate shared by all 17 as Python's ids share one function object.
+            // Gymnasium (DR-149), one delegate shared by all 17 as Python's ids share one function object.
 
             // manipulation
             EnvRegistry.Register("Reacher-v2", MujocoPyError);
@@ -191,7 +191,7 @@ namespace Gym.Environments {
 
             // --- For shimmy compatibility
             // Gymnasium registers these so that a missing shimmy explains itself; when installed, shimmy re-registers them.
-            // In .NET there is no shimmy to install, so they always refuse, with Gymnasium's text (DR-124).
+            // In .NET there is no shimmy to install, so they always refuse, with Gymnasium's text (DR-149).
             EnvRegistry.Register("GymV21Environment-v0", ShimmyError);
             EnvRegistry.Register("GymV26Environment-v0", ShimmyError);
         }
@@ -208,27 +208,27 @@ namespace Gym.Environments {
 
         /// <summary>
         ///     Refuses to build an env for a MuJoCo v2 or v3 id, with Gymnasium's <c>ImportError</c>: those versions ran on
-        ///     mujoco-py and moved to gymnasium-robotics (DR-124). <c>make</c> has already warned that the id is out of date
+        ///     mujoco-py and moved to gymnasium-robotics (DR-149). <c>make</c> has already warned that the id is out of date
         ///     when this runs. Named as Gymnasium's function, so a spec prints <c>&lt;function _raise_mujoco_py_error at 0x...&gt;</c>.
         /// </summary>
         /// <param name="kwargs">The keyword arguments <c>make</c> passes, ignored as Python's <c>*args, **kwargs</c> are.</param>
         /// <returns>Never returns.</returns>
         /// <exception cref="ImportError">Always, with Gymnasium's message.</exception>
         /// <remarks>Reference: <see href="https://github.com/Farama-Foundation/Gymnasium/blob/8ba8c3a63bb4e000b7f33923f43d292acac07be1/gymnasium/envs/__init__.py#L195">gymnasium/envs/__init__.py</see>.</remarks>
-        [SuppressMessage("Style", "IDE1006:Naming Styles", Justification = "The Python function's name, which a spec prints as Gymnasium's does (DR-124).")]
+        [SuppressMessage("Style", "IDE1006:Naming Styles", Justification = "The Python function's name, which a spec prints as Gymnasium's does (DR-149).")]
         private static IEnv _raise_mujoco_py_error(IReadOnlyDictionary<string, object?> kwargs) =>
             throw new ImportError("The mujoco v2 and v3 based environments have been moved to the gymnasium-robotics project (https://github.com/Farama-Foundation/gymnasium-robotics).");
 
         /// <summary>
         ///     Refuses to build an env for <c>GymV21Environment-v0</c> or <c>GymV26Environment-v0</c>, with Gymnasium's
-        ///     <c>ImportError</c> asking for shimmy, the Python package that wraps old gym envs (DR-124). Named as Gymnasium's
+        ///     <c>ImportError</c> asking for shimmy, the Python package that wraps old gym envs (DR-149). Named as Gymnasium's
         ///     function, so a spec prints <c>&lt;function _raise_shimmy_error at 0x...&gt;</c>.
         /// </summary>
         /// <param name="kwargs">The keyword arguments <c>make</c> passes, ignored as Python's <c>*args, **kwargs</c> are.</param>
         /// <returns>Never returns.</returns>
         /// <exception cref="ImportError">Always, with Gymnasium's message.</exception>
         /// <remarks>Reference: <see href="https://github.com/Farama-Foundation/Gymnasium/blob/8ba8c3a63bb4e000b7f33923f43d292acac07be1/gymnasium/envs/__init__.py#L392">gymnasium/envs/__init__.py</see>.</remarks>
-        [SuppressMessage("Style", "IDE1006:Naming Styles", Justification = "The Python function's name, which a spec prints as Gymnasium's does (DR-124).")]
+        [SuppressMessage("Style", "IDE1006:Naming Styles", Justification = "The Python function's name, which a spec prints as Gymnasium's does (DR-149).")]
         private static IEnv _raise_shimmy_error(IReadOnlyDictionary<string, object?> kwargs) =>
             throw new ImportError("To use the gym compatibility environments, run `pip install \"shimmy[gym-v21]\"` or `pip install \"shimmy[gym-v26]\"`");
 

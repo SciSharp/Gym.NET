@@ -17,7 +17,7 @@ using NumSharp;
 
 namespace Gym.Tests.Envs.Phys2d {
     /// <summary>
-    ///     The phys2d JAX envs without Python (DR-125…DR-127): XLA's float32 sine and cosine, and the four envs' resets, steps,
+    ///     The phys2d JAX envs without Python (DR-150…DR-152): XLA's float32 sine and cosine, and the four envs' resets, steps,
     ///     keys, odd actions, errors, frames, autoresets and registration, each against what Gymnasium printed on JAX 0.12.1
     ///     (the reference CPU: AVX2 and FMA). The live parity suite holds them to Gymnasium call by call; these pin the facts
     ///     it found, as float32 bit patterns so no rounding hides a last-bit difference.
@@ -113,7 +113,7 @@ namespace Gym.Tests.Envs.Phys2d {
 
         /// <summary>
         ///     Three CartPoles in one vector env: <c>reset(seed=0)</c> gives each its own key's state, and two steps give
-        ///     Gymnasium's batch bit for bit, the last cart's <c>theta_dot</c> from XLA's scalar remainder (DR-127).
+        ///     Gymnasium's batch bit for bit, the last cart's <c>theta_dot</c> from XLA's scalar remainder (DR-152).
         /// </summary>
         [TestMethod]
         public void CartPoleVector_ResetAndSteps_AreGymnasiums() {

@@ -23,7 +23,7 @@ namespace Gym.Tests.Parity.Tests.Envs {
     ///     Gym.NET's <see cref="Jax.Vmap"/> against <c>jax.vmap</c> on Gymnasium's four JAX functional envs, JAX 0.12.1
     ///     (DR-134…DR-137): each env transformed with <c>jax.jit</c> then <c>jax.vmap</c> on both sides, as the vector envs
     ///     transform theirs, and every function called on the same batches: CartPole at the batch sizes around XLA's remainder
-    ///     rules (the defaults compiled in, DR-127, and params, DR-135), Pendulum, the tabular CliffWalking and Blackjack
+    ///     rules (the defaults compiled in, DR-152, and params, DR-135), Pendulum, the tabular CliffWalking and Blackjack
     ///     stepped through 30 batched steps, two leading axes (DR-137), the errors (DR-136), and the vector envs'
     ///     <c>func_env</c> on the env's own batches, a function replaced on it changing the env's steps.
     /// </summary>
@@ -35,7 +35,7 @@ namespace Gym.Tests.Parity.Tests.Envs {
     ///     </para>
     ///     <para>
     ///     The phys2d cells need a CPU like the reference one (FMA and AVX2, no AVX-512): XLA vectorizes the batch for the
-    ///     host's vector width (DR-127). Elsewhere they are Inconclusive.
+    ///     host's vector width (DR-152). Elsewhere they are Inconclusive.
     ///     </para>
     ///     Reference: <see href="https://github.com/Farama-Foundation/Gymnasium/blob/8ba8c3a63bb4e000b7f33923f43d292acac07be1/gymnasium/envs/functional_jax_env.py#L103">gymnasium/envs/functional_jax_env.py</see>.
     /// </remarks>
@@ -90,7 +90,7 @@ namespace Gym.Tests.Parity.Tests.Envs {
 
         /// <summary>
         ///     CartPole's five functions vmapped, at batch sizes around both of XLA's remainder rules (with the defaults: 1 is the
-        ///     single program, 9 to 15 have no remainder value, the others the last cart's <c>theta_dot</c>, DR-127; with params:
+        ///     single program, 9 to 15 have no remainder value, the others the last cart's <c>theta_dot</c>, DR-152; with params:
         ///     8 has every cart's, 9 to 16 and multiples of 8 none, DR-135): for each params set, 6 batches of random keys
         ///     (<c>initial</c>) and of random states and pushes, the angles spread to 1e30 (<c>transition</c>, then
         ///     <c>observation</c>, <c>reward</c> and <c>terminal</c> of its result, and both infos), every result whole.
@@ -137,7 +137,7 @@ namespace Gym.Tests.Parity.Tests.Envs {
         /// <summary>
         ///     Every batch size from 1 to 140 and 14 larger ones up to 1,025, both phys2d envs, with the defaults compiled in and
         ///     with two params sets: the vmapped <c>initial</c> of random keys and <c>transition</c> of random states, 3 batches
-        ///     per size (1 above 140), whole. The size rules (DR-127's remainder, DR-135's remainder with params and its unfused
+        ///     per size (1 above 140), whole. The size rules (DR-152's remainder, DR-135's remainder with params and its unfused
         ///     <c>initial</c> rows) were read from part of these sizes; this cell holds them to all of them, listing every size
         ///     that differs before it fails.
         /// </summary>

@@ -101,10 +101,10 @@ Out of scope (Gymnasium features tied to Python-only stacks):
 
 - JAX and PyTorch: `ArrayConversion`, `JaxToNumpy`, `JaxToTorch`, `NumpyToTorch` (single and vector variants). Gymnasium's
   JAX envs came into scope later, with their JAX parts written in C#: `tabular/*` in round 37 (DR-121…DR-123) and
-  `phys2d/*` in round 38 (DR-125…DR-127), `FunctionalJaxEnv` and `FunctionalJaxVectorEnv` inlined into them.
+  `phys2d/*` in round 46 (DR-150…DR-152), `FunctionalJaxEnv` and `FunctionalJaxVectorEnv` inlined into them.
 - Python plumbing: `EzPickle`, `CloudpickleWrapper`, `clear_mpi_env_vars`.
 - Shimmy shims `GymV21Environment-v0` and `GymV26Environment-v0`, and the 17 error-only `mujoco-py` ids (`-v2`/`-v3`):
-  no env to port, but since round 38 they register as Gymnasium registers them, raising its `ImportError` (DR-124).
+  no env to port, but since round 46 they register as Gymnasium registers them, raising its `ImportError` (DR-149).
 
 Optional (decide later): `AtariPreprocessing` requires ALE (`ale_py`) and ROMs; it can be ported against any ALE binding that exposes the same frames.
 
@@ -319,8 +319,8 @@ Gym.NET is Apache-2.0; ported code keeps Gymnasium's MIT notice. Add `THIRD-PART
 - Gymnasium (MIT)
 - Box2D (zlib)
 - MuJoCo (Apache-2.0)
-- JAX (Apache-2.0: the random functions and jit's arithmetic the tabular and phys2d JAX envs compute, DR-121, DR-125)
-- XLA (Apache-2.0: the float32 `sin`/`cos` and the fused programs the phys2d JAX envs compute, DR-126)
+- JAX (Apache-2.0: the random functions and jit's arithmetic the tabular and phys2d JAX envs compute, DR-121, DR-150)
+- XLA (Apache-2.0: the float32 `sin`/`cos` and the fused programs the phys2d JAX envs compute, DR-151)
 - OpenCV (Apache-2.0, `INTER_AREA` port)
 - SDL_gfx (zlib, `gfxdraw` algorithms)
 - pygame-ce (LGPL-2.1), if its `draw` code is ported (decision D4)

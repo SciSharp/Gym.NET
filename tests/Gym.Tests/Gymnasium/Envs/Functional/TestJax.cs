@@ -13,7 +13,7 @@ using NumSharp;
 namespace Gym.Tests.Gymnasium.Envs.Functional {
     /// <summary>
     ///     Gymnasium's tests of the JAX phys2d envs (<c>tests/envs/functional/test_jax.py</c>), against
-    ///     <see cref="CartPoleFunctional"/>, <see cref="PendulumFunctional"/> and their vector envs (DR-125): ten steps of each
+    ///     <see cref="CartPoleFunctional"/>, <see cref="PendulumFunctional"/> and their vector envs (DR-150): ten steps of each
     ///     functional env, plain, jitted and vmapped, with the state's and observation's dtypes and the reward and flag
     ///     converting to Python scalars (or batched, one per env), and a hundred steps of each vector env with its batch shapes
     ///     and no <c>final_*</c> infos.

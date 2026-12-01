@@ -102,7 +102,7 @@ namespace Gym.Tests.Envs {
 
         /// <summary>
         ///     Where XLA's vmapped CartPole transition computes <c>theta_dot</c> in its scalar remainder, as measured: with the
-        ///     defaults the last cart's except at 9 to 15 carts (DR-127); with params the last cart's except at 9 to 16 carts
+        ///     defaults the last cart's except at 9 to 15 carts (DR-152); with params the last cart's except at 9 to 16 carts
         ///     and multiples of 8, every cart's at exactly 8 (DR-135).
         /// </summary>
         [TestMethod]

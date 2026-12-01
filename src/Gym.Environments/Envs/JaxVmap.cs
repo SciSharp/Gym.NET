@@ -62,7 +62,7 @@ namespace Gym.Environments.Envs {
     ///     <c>jax.vmap</c> as <c>FuncEnv.Transform</c> takes it (Gymnasium's <c>env.transform(jax.vmap)</c>, DR-134): each function
     ///     of a JAX functional env becomes its batched form, mapping every array argument over a leading axis. What it computes is
     ///     what Gymnasium's vmapped function returns, bit for bit: row by row where XLA's vmapped program equals the single one,
-    ///     CartPole's transition through XLA's vector program (DR-127, and DR-135 for params) and its initial with params
+    ///     CartPole's transition through XLA's vector program (DR-152, and DR-135 for params) and its initial with params
     ///     through the program XLA compiles for the batch size (DR-135).
     /// </summary>
     /// <remarks>

@@ -33,7 +33,7 @@ namespace Gym.Environments.Envs.Phys2d {
     /// <remarks>
     ///     Footgun, as in Gymnasium: the env never passes params, so its functions run with the class defaults compiled in as
     ///     constants; passing a params value, even one equal to the defaults, runs Gymnasium's other compiled program (the
-    ///     params traced as inputs, divisions not folded into products), whose last bits can differ (DR-126).
+    ///     params traced as inputs, divisions not folded into products), whose last bits can differ (DR-151).
     ///     <para>Reference: <see href="https://github.com/Farama-Foundation/Gymnasium/blob/8ba8c3a63bb4e000b7f33923f43d292acac07be1/gymnasium/envs/phys2d/cartpole.py#L29">gymnasium/envs/phys2d/cartpole.py</see>.</para>
     /// </remarks>
     public sealed record CartPoleParams(
@@ -78,8 +78,8 @@ namespace Gym.Environments.Envs.Phys2d {
     /// <summary>
     ///     CartPole as pure functions in JAX's float32 (Gymnasium's phys2d <c>CartPoleFunctional</c>), the core of
     ///     <see cref="CartPoleJaxEnv"/> and <see cref="CartPoleJaxVectorEnv"/>: the cart and pole of the classic CartPole, with
-    ///     Gymnasium's jax parameters. Each function computes what Gymnasium's jitted function returns, bit for bit (DR-125,
-    ///     DR-126): XLA's compiled program written out with <see cref="XlaMath"/>, its float32 <c>sin</c>/<c>cos</c>, its fused
+    ///     Gymnasium's jax parameters. Each function computes what Gymnasium's jitted function returns, bit for bit (DR-150,
+    ///     DR-151): XLA's compiled program written out with <see cref="XlaMath"/>, its float32 <c>sin</c>/<c>cos</c>, its fused
     ///     multiply-adds where it fuses them, its folded constants and its flush-to-zero.
     /// </summary>
     /// <remarks>
@@ -190,7 +190,7 @@ namespace Gym.Environments.Envs.Phys2d {
             count == 4 || (count >= 20 && count <= 47 && count % 8 >= 4) ? count / 4 * 4 : 0;
 
         /// <summary>
-        ///     The transition vmapped once, as XLA compiles <c>jax.vmap(transition)</c> (DR-127, DR-135): one cart (or none) runs
+        ///     The transition vmapped once, as XLA compiles <c>jax.vmap(transition)</c> (DR-152, DR-135): one cart (or none) runs
         ///     the single program; more run XLA's vectorized loop, whose body fuses <c>thetaacc</c>'s numerator the other way
         ///     round (<c>fma(-cos, temp, gravity * sin)</c>) and whose scalar remainder computes some carts' <c>theta_dot</c> with
         ///     the single program's numerator (<see cref="RemainderThetaDot"/>). Each cart's state and action are read as the
@@ -244,7 +244,7 @@ namespace Gym.Environments.Envs.Phys2d {
         /// <summary>
         ///     Whether cart <paramref name="index"/> of a batch of <paramref name="count"/> takes its <c>theta_dot</c> from XLA's
         ///     scalar remainder in the vmapped transition, the single program's numerator (measured on the reference CPU): with
-        ///     the defaults compiled in (DR-127), the last cart's, except at 9 to 15 carts; with params (DR-135), the last cart's,
+        ///     the defaults compiled in (DR-152), the last cart's, except at 9 to 15 carts; with params (DR-135), the last cart's,
         ///     except at 9 to 16 carts and multiples of 8, and at exactly 8 carts every cart's.
         /// </summary>
         /// <param name="count">The batch size, 2 or more: one cart runs the single program.</param>
@@ -452,7 +452,7 @@ namespace Gym.Environments.Envs.Phys2d {
         /// <param name="vectorBody">Whether the vector program's fusion applies to the numerator.</param>
         /// <param name="tailThetaDot">
         ///     Whether <c>theta_dot</c> takes the single program's numerator while the other components take the vector one: the
-        ///     last value of a vector batch, which XLA's loop computes in its scalar remainder (DR-127).
+        ///     last value of a vector batch, which XLA's loop computes in its scalar remainder (DR-152).
         /// </param>
         /// <param name="next">Receives the four new values.</param>
         internal static void StepConstants(float[] s, float sign, bool vectorBody, bool tailThetaDot, Span<float> next) {

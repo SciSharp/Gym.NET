@@ -15,7 +15,7 @@ namespace Gym.Environments.Envs.Phys2d {
     /// <summary>
     ///     The vector entry point of phys2d/CartPole-v0 and -v1 (Gymnasium's <c>CartPoleJaxVectorEnv</c>): <c>num_envs</c> jax
     ///     CartPoles stepped through the vmapped functional env, each with its own key, autoreset at the next step. Byte for
-    ///     byte what Gymnasium's vector env returns on JAX 0.12.1 on the reference CPU (DR-125, DR-126, DR-127, DR-134).
+    ///     byte what Gymnasium's vector env returns on JAX 0.12.1 on the reference CPU (DR-150, DR-151, DR-152, DR-134).
     /// </summary>
     /// <remarks>
     ///     <para>
@@ -36,7 +36,7 @@ namespace Gym.Environments.Envs.Phys2d {
     ///     transition's 1.0. Rewards are float64 arrays of Gymnasium's float32 values, as Gym.NET's rewards are everywhere.
     ///     </para>
     ///     <para>
-    ///     Footgun (DR-127): XLA vectorizes the step over the batch and computes the last value (the last cart's
+    ///     Footgun (DR-152): XLA vectorizes the step over the batch and computes the last value (the last cart's
     ///     <c>theta_dot</c>) in its loop's scalar remainder, which fuses <c>thetaacc</c>'s numerator the other way round; the
     ///     batched transition does the same (<see cref="CartPoleFunctional.VmappedTransition"/>), except for batches of 9 to 15,
     ///     as measured on the reference CPU (AVX2 and FMA, no AVX-512).
@@ -219,7 +219,7 @@ namespace Gym.Environments.Envs.Phys2d {
             using NDArray envKeys = JaxRandom.ToArray(JaxRandom.Split(keys[0], n));
             NDArray state = _state ?? throw new AttributeError("'CartPoleJaxVectorEnv' object has no attribute 'state'");
 
-            // The batched transition: XLA's vector body, its scalar remainder computing the last value (DR-127).
+            // The batched transition: XLA's vector body, its scalar remainder computing the last value (DR-152).
             NDArray next = FuncEnv.Transition(state, actions, envKeys);
             try {
                 using NDArray reward = FuncEnv.Reward(state, actions, next, envKeys);
