@@ -17,6 +17,7 @@ behavior bit for bit and pixel for pixel. These pages cover the 1.0 API.
 | Page | Holds |
 |---|---|
 | [Architecture](architecture.md) | The packages and projects, the env contract, typed and untyped APIs, array ownership, how parity with Gymnasium is proven |
+| [Release notes 1.0.1](releases/RELEASE_1.0.1.md) | The first 1.0 on nuget.org: what it adds to 1.0.0+rc1 (the JAX environments, `Make`'s wrappers, leaner steps, the env pages) and the fixes the GitHub issues found |
 | [Release notes 1.0.0](releases/RELEASE_1.0.0.md) (`1.0.0+rc1`, release candidate 1) | What 1.0 contains and leaves out, how to upgrade from 0.2, every known difference from Gymnasium, the ImageSharp advisories |
 | [Third-party notices](../THIRD-PARTY-NOTICES.md) | Gymnasium (MIT), SDL_gfx (zlib), CPython (PSF), pygame-ce as a behavior reference |
 | [Example: CartPole](../examples/CartPole/README.md) | Learning CartPole with the cross-entropy method, 100 carts at once in a vector env |
