@@ -46,7 +46,7 @@ Coming from 0.2.0, read the [1.0.0 release notes](https://github.com/SciSharp/Gy
 
 ### 🧩 Environments
 - `tabular/CliffWalking-v0`, `tabular/Blackjack-v0` - Gymnasium's JAX tabular environments: JAX 0.12.1's threefry2x32 keys, splits and draws, jit's x32 conversions and weak-type promotion written in C#, without JAX.
-- `phys2d/CartPole-v0`, `phys2d/CartPole-v1`, `phys2d/Pendulum-v0` - Gymnasium's JAX classic control: XLA's compiled float32 programs in C#, fused multiply-adds exactly where XLA fuses, its folded constants, its sin and cos; each with its vector environment, a key per env and Gymnasium's next-step autoreset.
+- `phys2d/CartPole-v0`, `phys2d/CartPole-v1`, `phys2d/Pendulum-v0` - Gymnasium's JAX classic control: XLA's compiled float32 programs in C#, fused multiply-adds exactly where XLA fuses, its folded constants, its sin and cos; each with its vector environment, a key per env and Gymnasium's next-step autoreset. XLA compiles for the host CPU, so Gymnasium's last bits match where it compiles as on the reference CPU: with FMA, and for the vector environments AVX2 without AVX-512.
 - Complex actions - phys2d CartPole computes a complex action in complex64, as Gymnasium's jit does, without its `ComplexWarning`.
 - The 19 refusing ids - the MuJoCo v2 and v3 ids and `GymV21Environment-v0`/`GymV26Environment-v0` are registered as Gymnasium registers them: `make` warns that a MuJoCo id is out of date where Gymnasium does, then raises Gymnasium's `ImportError`; `Gymnasium.Envs` has no constants for them.
 

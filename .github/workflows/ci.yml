@@ -56,7 +56,9 @@ jobs:
     # changes nothing today, since NumPy 2.4.2's win_amd64 wheel dispatches X86_V3 only (its own warning text names the
     # list), and keeps a later wheel off X86_V4; naming the level to enable is silent where X86_V4 is absent, where
     # disabling it raises ImportWarning. DOTNET_EnableAVX512F=0 keeps .NET on the reference's paths as a precaution: the
-    # .NET side did not move.
+    # .NET side did not move. It acts on net8.0 only: on an AVX-512 runner (46728375198) net8.0's Avx512F.IsSupported
+    # answered false under it and net10.0's and net11.0's true. Nothing may ask .NET's JIT what XLA compiles for: the
+    # parity suite reads AVX-512 from CPUID (ParityTestBase.CpuHasAvx512F).
     env:
       NPY_ENABLE_CPU_FEATURES: "X86_V3"
       OPENBLAS_CORETYPE: "Haswell"

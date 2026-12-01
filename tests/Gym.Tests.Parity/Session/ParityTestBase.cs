@@ -116,10 +116,41 @@ namespace Gym.Tests.Parity.Session {
         /// </summary>
         /// <param name="cell">What depends on XLA's vectorization, for the message.</param>
         /// <exception cref="AssertInconclusiveException">Thrown on any CPU unlike the reference one.</exception>
+        /// <remarks>
+        ///     Each feature is read from the side where a misreading can only skip a cell, never run one XLA computes
+        ///     otherwise: FMA and AVX2 from the JIT (<c>IsSupported</c> includes the OS's support, and a .NET setting can
+        ///     only hide a feature, which skips), AVX-512 from the CPU itself (<see cref="CpuHasAvx512F"/>), since the JIT's
+        ///     view of it follows .NET's own settings while XLA compiles for what the CPU has.
+        /// </remarks>
         protected static void SkipOffXlaVectorReferenceCpu(string cell) {
             SkipOffXlaFmaCpu(cell);
-            if (!System.Runtime.Intrinsics.X86.Avx2.IsSupported || System.Runtime.Intrinsics.X86.Avx512F.IsSupported)
+            if (!System.Runtime.Intrinsics.X86.Avx2.IsSupported || CpuHasAvx512F())
                 Assert.Inconclusive($"{cell} follows the vector remainder rule measured with AVX2 and without AVX-512 (DR-152); this CPU's vector width differs.");
+        }
+
+        /// <summary>
+        ///     Whether the CPU has AVX-512F, from CPUID itself (leaf 7, EBX bit 16) and not from
+        ///     <see cref="System.Runtime.Intrinsics.X86.Avx512F.IsSupported"/>, which answers what .NET's JIT may emit: CI's
+        ///     <c>DOTNET_EnableAVX512F=0</c> makes it answer false on .NET 8 (not on .NET 10 or 11), while XLA, compiling in
+        ///     the same process, still vectorizes for the AVX-512 the CPU has. CI run 46728375198 met exactly that on an
+        ///     AVX-512 runner: the vmapped CartPole cells ran on net8.0 and missed Gymnasium by 1 to 51 ulp, and were
+        ///     Inconclusive on net10.0 and net11.0.
+        /// </summary>
+        /// <returns><see langword="true"/> when CPUID reports AVX-512F; <see langword="false"/> otherwise, and on a CPU that is not x86.</returns>
+        /// <remarks>
+        ///     CPUID reports the hardware, not whether the OS enabled its AVX-512 state, so a CPU whose OS leaves that state
+        ///     off reads as having AVX-512 and its cells are Inconclusive where they could have run: the safe direction.
+        /// </remarks>
+        private static bool CpuHasAvx512F() {
+            // Not x86: SkipOffXlaFmaCpu, which runs first, has already reported the cell Inconclusive.
+            if (!System.Runtime.Intrinsics.X86.X86Base.IsSupported)
+                return false;
+            // Leaf 0's EAX is the highest standard leaf: a CPU without leaf 7 has no AVX-512 (or AVX2) to report.
+            (int highestLeaf, _, _, _) = System.Runtime.Intrinsics.X86.X86Base.CpuId(0, 0);
+            if (highestLeaf < 7)
+                return false;
+            (_, int ebx, _, _) = System.Runtime.Intrinsics.X86.X86Base.CpuId(7, 0);
+            return (ebx & (1 << 16)) != 0;
         }
     }
 }
