@@ -1,0 +1,113 @@
+# Publishes Gym.NET's five packages to nuget.org through trusted publishing (DR-155): no API key is stored anywhere.
+#
+# Run by hand, for a tag whose GitHub release already exists (Actions > NuGet > Run workflow, tag "v1.0.1"): the
+# maintainer runs the push, the workflow does the rest. It builds the five packages from the tag as a release is built
+# (Release, ContinuousIntegrationBuild=true, so GYMNET0011 stops it on an SDK without .NET 11 and GYMNET0012/0013 guard
+# the package layout), checks that each version is the tag's, attaches the nupkgs and their SHA-256 files to the GitHub
+# release, then exchanges GitHub's OIDC token for a one-hour nuget.org API key (NuGet/login) and pushes.
+#
+# nuget.org's side, once: a trusted publishing policy (nuget.org > your name > Trusted Publishing) with Repository Owner
+# SciSharp, Repository Gym.NET and Workflow File nuget.yml, owned by the account whose name the repository secret
+# NUGET_USER holds. A policy covers the packages its owner owns (and new ids, when its scope allows new packages), so
+# that account must own, or co-own, all five ids.
+#
+# Windows: Gym.NET.Rendering.WinForm targets net*-windows. Re-running for the same tag is safe: the release upload
+# replaces its assets and nuget.org skips versions it already has.
+name: NuGet
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The release tag to publish, as v1.0.1; its GitHub release must exist"
+        required: true
+
+permissions:
+  contents: write   # gh release upload: the nupkgs and their checksums on the release
+  id-token: write   # GitHub's OIDC token, which nuget.org exchanges for a short-lived API key
+
+concurrency:
+  group: nuget-${{ inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  AVALONIA_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  publish:
+    name: publish ${{ inputs.tag }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+            11.0.x
+
+      # Build, not pack: GeneratePackageOnBuild packs each project as its build finishes, where `dotnet pack` on a fresh
+      # checkout fails with NU5026 (CLAUDE.md, section 3.1).
+      - name: Build the five packages
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'nupkgs'
+          $projects = 'src/Gym/Gym.csproj', 'src/Gym.Rendering/Gym.Rendering.csproj',
+                      'src/Gym.Environments/Gym.Environments.csproj',
+                      'src/Gym.Rendering.Avalonia/Gym.Rendering.Avalonia.csproj',
+                      'src/Gym.Rendering.WinForm/Gym.Rendering.WinForm.csproj'
+          foreach ($project in $projects) {
+            dotnet build $project -c Release -p:ContinuousIntegrationBuild=true "-p:PackageOutputPath=$out"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          "NUPKGS=$out" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      # Exactly the five ids, each at the tag's version: a stale csproj version or a stray package stops the push.
+      - name: Check the packages against the tag
+        shell: pwsh
+        run: |
+          $version = '${{ inputs.tag }}' -replace '^v', '' -replace '\+.*$', ''
+          $expected = 'Gym.NET', 'Gym.NET.Environments', 'Gym.NET.Rendering', 'Gym.NET.Rendering.Avalonia',
+                      'Gym.NET.Rendering.WinForm' | ForEach-Object { "$_.$version.nupkg" }
+          $found = Get-ChildItem $env:NUPKGS -Filter *.nupkg | ForEach-Object Name | Sort-Object
+          if (Compare-Object ($expected | Sort-Object) $found) {
+            Write-Error "expected $($expected -join ', '); found $($found -join ', ')"
+            exit 1
+          }
+          Get-ChildItem $env:NUPKGS -Filter *.nupkg | ForEach-Object {
+            (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() |
+              Out-File -FilePath "$($_.FullName).sha256" -Encoding ascii -NoNewline
+          }
+          Get-ChildItem $env:NUPKGS | Format-Table Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nupkgs-${{ inputs.tag }}
+          path: ${{ env.NUPKGS }}
+
+      - name: Attach to the GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload '${{ inputs.tag }}' (Get-ChildItem $env:NUPKGS | ForEach-Object FullName) --clobber --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # The key is requested right before the push: it lives one hour, and each OIDC token buys one key.
+      - name: NuGet login (OIDC to a temporary API key)
+        uses: NuGet/login@v1
+        id: login
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
+      - name: Push to nuget.org
+        shell: pwsh
+        run: |
+          dotnet nuget push (Join-Path $env:NUPKGS '*.nupkg') --api-key '${{ steps.login.outputs.NUGET_API_KEY }}' --source https://api.nuget.org/v3/index.json --skip-duplicate
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
