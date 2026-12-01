@@ -41,10 +41,10 @@ namespace Gym.Tests.Rendering {
         /// <summary>
         ///     Runs <paramref name="scenario"/> on a new STA thread that runs its own WinForms message loop, from the shown event
         ///     of a small form, as an app's button handler would, then checks that the loop is still running afterwards: a
-        ///     callback queued to the form after the scenario must run, and only then does the form close.
+        ///     timer started after the scenario must tick, and only then does the form close.
         /// </summary>
         /// <param name="scenario">What the app's UI thread does; its assertions fail the test.</param>
-        /// <exception cref="AssertFailedException">Thrown when the scenario failed, or the loop ended before the callback ran.</exception>
+        /// <exception cref="AssertFailedException">Thrown when the scenario failed, or the loop ended before the timer ticked.</exception>
         private static void RunOnAppUiThread(Action scenario) {
             Exception? failure = null;
             bool loopAlive = false;
@@ -61,12 +61,16 @@ namespace Gym.Tests.Rendering {
                         failure = e;
                     }
 
-                    // Runs only if this thread's message loop is still running after the scenario: Application.ExitThread on
-                    // this thread (the bug) ends the loop as soon as this handler returns, and the callback never runs.
-                    app.BeginInvoke(new Action(() => {
+                    // A timer, not a queued callback: Application.ExitThread on this thread (the bug) asks the loop to quit,
+                    // and Windows hands the quit over only after the messages already posted, so a callback queued here
+                    // would still run; a timer's tick comes after the quit, so it never comes to a loop that is ending.
+                    var timer = new System.Windows.Forms.Timer { Interval = 300 };
+                    timer.Tick += (_, _) => {
+                        timer.Stop();
                         loopAlive = true;
                         app.Close();
-                    }));
+                    };
+                    timer.Start();
                 };
                 Application.Run(app);
             });
@@ -110,8 +114,9 @@ namespace Gym.Tests.Rendering {
         }
 
         /// <summary>
-        ///     Issue #22 itself: CartPole in human mode, stepped on an app's UI thread, keeps stepping after the user closes its
-        ///     window with the X, and disposes without an error and without ending the app's message loop; opens a window.
+        ///     Issue #22 itself: CartPole in human mode, stepped on an app's UI thread, keeps stepping while and after the user
+        ///     closes its window with the X, and disposes without an error and without ending the app's message loop; opens a
+        ///     window.
         /// </summary>
         [TestMethod]
         public void HumanCartPole_UserClosesTheWindow_KeepsSteppingAndDisposes_WinFormEnv() {
@@ -125,11 +130,10 @@ namespace Gym.Tests.Rendering {
                 Assert.IsNotNull(viewer, "the first human render opened the window");
                 using var closed = new ManualResetEventSlim();
                 viewer.FormClosed += (_, _) => closed.Set();
+                // The X while frames are flowing, as the report's user clicked it: the close lands while a step's frame is
+                // on its way to the window's thread (1.0.0: that step threw InvalidAsynchronousStateException).
                 ClickX((IntPtr)viewer.Invoke(new Func<IntPtr>(() => viewer.Handle)));
-                Assert.IsTrue(closed.Wait(10_000), "the window did not close on WM_CLOSE");
-
-                // Steps after the close draw into nothing and must not throw (1.0.0: InvalidAsynchronousStateException).
-                for (int step = 0; step < 20; step++) {
+                for (int step = 0; step < 60; step++) {
                     using NDArray action = np.array(step % 2L);
                     (observation, double reward, bool terminated, bool truncated, info) = env.Step(action);
                     observation.Dispose();
@@ -138,7 +142,10 @@ namespace Gym.Tests.Rendering {
                         observation.Dispose();
                     }
                 }
-                // The env's disposal closes the viewer, which is already closed: nothing may run on this thread.
+
+                Assert.IsTrue(closed.Wait(10_000), "the window did not close on WM_CLOSE");
+                // The env's disposal closes the viewer, which is already closed: nothing may run on this thread (1.0.0: its
+                // Application.ExitThread ended this loop, which the runner's timer then never sees tick).
             });
         }
 
