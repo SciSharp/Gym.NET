@@ -36,6 +36,12 @@ namespace Gym.Rendering.WinForm {
     ///     input on, is reported as the user's close.
     ///     </para>
     ///     <para>
+    ///     With input off, the user's X closes the window (DR-154): the env keeps stepping, its later frames are dropped
+    ///     without an error, and <see cref="IEnvViewer.Close"/> then does nothing, so an env rendering in human mode can be
+    ///     watched, closed and disposed in any order without failing or touching the caller's own message loop. Gymnasium's
+    ///     pygame window ignores its X instead; the window does not reopen.
+    ///     </para>
+    ///     <para>
     ///     One screen pixel per frame pixel at any display scaling (DR-99): the form's thread is made per-monitor DPI aware
     ///     before the form exists, so its client area, the mouse and the resizes are in physical pixels, WinForms' own
     ///     auto-scaling is off, and a move to a monitor of another scale keeps the client area at the frame's size. The
@@ -67,6 +73,28 @@ namespace Gym.Rendering.WinForm {
 
         /// <summary>Set once the form is shown (<see cref="OnShown"/>), so the sizes of its first layout are not reported as resizes.</summary>
         private volatile bool _shown;
+
+        /// <summary>
+        ///     Set once the form has closed, whoever closed it: the user's X with input off, <see cref="IEnvViewer.Close"/>, or
+        ///     Windows (<see cref="OnFormClosed"/>). From then on frames are dropped and closing again does nothing (DR-154), where
+        ///     a frame would otherwise wait on a thread that has ended (<see cref="InvalidAsynchronousStateException"/> out of the
+        ///     env's step) and a close would run on the caller's thread and end the caller's message loop.
+        /// </summary>
+        private volatile bool _closed;
+
+        /// <summary>
+        ///     Completed when the form has closed (<see cref="OnFormClosed"/>), so an async render or close still waiting on the
+        ///     form's thread completes then instead of waiting forever on a thread that is gone.
+        /// </summary>
+        private readonly TaskCompletionSource _closedSignal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>
+        ///     The managed id of the thread the form was created on, the thread that runs its message loop: whether a call is on
+        ///     the form's own thread. <see cref="Control.InvokeRequired"/> cannot be asked that once the window is gone, since it
+        ///     then answers false on every thread, which is how a close after the user's X once ran the form's
+        ///     <see cref="Application.ExitThread"/> on the caller's thread.
+        /// </summary>
+        private readonly int _ownThreadId;
 
         /// <summary>
         ///     The factory envs open this window with (DR-20, DR-85): <see cref="Open"/>, which starts the form on its own UI
@@ -142,6 +170,10 @@ namespace Gym.Rendering.WinForm {
                 // than 12 pixels on Windows 10 and 11, which cropped about 27 rows off every frame's bottom before.
                 v._frameSize = new System.Drawing.Size(width, height);
                 v.ClientSize = v._frameSize;
+                // The window's handle exists before the form is handed out (DR-154), so a frame or a close from another
+                // thread can always be marshalled to this one: without a handle, Control.Invoke refuses, and
+                // InvokeRequired answers false on every thread, which ran such calls on the caller's thread instead.
+                _ = v.Handle;
                 created(v);
                 if (SystemInformation.UserInteractive) {
                     Application.Run(v);
@@ -162,6 +194,9 @@ namespace Gym.Rendering.WinForm {
         /// <param name="height">The form's height in pixels, borders included.</param>
         /// <param name="title">The title, or <see langword="null"/> to keep the designer's.</param>
         public WinFormEnvViewer(int width, int height, string title = null) {
+            // The thread that creates a form owns its window and runs its message loop (Start's thread for a viewer the
+            // factory opens); the close's thread check reads this, never InvokeRequired (DR-154).
+            _ownThreadId = Environment.CurrentManagedThreadId;
             InitializeComponent();
             // The designer's font scaling would grow the form and its picture by the display's scale on a scaled display,
             // so the picture would no longer be the frame's size; the frame is shown pixel for pixel instead (DR-99).
@@ -182,51 +217,95 @@ namespace Gym.Rendering.WinForm {
 
         /// <summary>
         ///     Shows a frame in <see cref="PictureFrame"/>, replacing the previous one; from another thread it waits for the
-        ///     form's thread to show it. The frame stays the caller's: it is copied into an image first.
+        ///     form's thread to show it. The frame stays the caller's: it is copied into an image first. Once the window is
+        ///     closed (the user's X included) the frame is dropped and this returns at once (DR-154).
         /// </summary>
         /// <param name="frame">The frame, <c>(H, W, 3)</c>; another dtype is cast to uint8.</param>
         /// <exception cref="ArgumentNullException">Thrown when <paramref name="frame"/> is <see langword="null"/>.</exception>
-        /// <exception cref="ArgumentException">Thrown for a frame that is not <c>(H, W, 3)</c>.</exception>
+        /// <exception cref="ArgumentException">Thrown for a frame that is not <c>(H, W, 3)</c>, closed window or not.</exception>
         public void Render(NDArray frame) {
-            // Copied on the caller's thread, so the caller may reuse the frame however the form's thread is scheduled.
+            // Copied on the caller's thread, so the caller may reuse the frame however the form's thread is scheduled; a bad
+            // frame is refused here even after a close, so the error does not depend on the window.
             byte[] bgra = ViewerFrames.ToBgra(frame, out int width, out int height);
+            // The window was closed: the env keeps stepping and the frame is dropped (DR-154).
+            if (_closed)
+                return;
             if (InvokeRequired) {
-                Invoke(new Action(() => Show(bgra, width, height)));
+                try {
+                    Invoke(new Action(() => ShowUnlessClosed(bgra, width, height)));
+                } catch (Exception e) when (_closed && IsClosedWindowError(e)) {
+                    // The user closed the window while this frame was on its way: the form's thread ended before taking it
+                    // (InvalidAsynchronousStateException) or its window was already gone. Dropped, as every later frame is.
+                }
+
                 return;
             }
 
-            Show(bgra, width, height);
+            ShowUnlessClosed(bgra, width, height);
         }
 
         /// <summary>
         ///     Shows a frame without blocking (DR-85): the frame is copied on the caller's thread, then handed to the form's
-        ///     thread, and the task completes once it is shown. On the form's thread itself it completes at once.
+        ///     thread, and the task completes once it is shown. On the form's thread itself it completes at once. Once the
+        ///     window is closed the frame is dropped and the task is already complete; a frame still waiting when the window
+        ///     closes completes then, dropped (DR-154).
         /// </summary>
         /// <param name="frame">The frame, <c>(H, W, 3)</c>; it stays the caller's, copied before this returns its task.</param>
         /// <param name="cancellationToken">Cancels the wait for the form's thread; the frame may still be shown.</param>
         /// <returns>The pending render.</returns>
         /// <exception cref="ArgumentNullException">Thrown when <paramref name="frame"/> is <see langword="null"/>.</exception>
-        /// <exception cref="ArgumentException">Thrown for a frame that is not <c>(H, W, 3)</c>.</exception>
+        /// <exception cref="ArgumentException">Thrown for a frame that is not <c>(H, W, 3)</c>, closed window or not.</exception>
         /// <exception cref="OperationCanceledException">Thrown, or through the task, when <paramref name="cancellationToken"/> is cancelled first.</exception>
         public ValueTask RenderAsync(NDArray frame, CancellationToken cancellationToken = default) {
             cancellationToken.ThrowIfCancellationRequested();
             byte[] bgra = ViewerFrames.ToBgra(frame, out int width, out int height);
+            if (_closed)
+                return default;
             if (!InvokeRequired) {
-                Show(bgra, width, height);
+                ShowUnlessClosed(bgra, width, height);
                 return default;
             }
 
             var shown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            BeginInvoke(new Action(() => {
-                try {
-                    Show(bgra, width, height);
-                    shown.SetResult();
-                } catch (Exception e) {
-                    shown.SetException(e);
-                }
-            }));
-            return new ValueTask(shown.Task.WaitAsync(cancellationToken));
+            try {
+                BeginInvoke(new Action(() => {
+                    try {
+                        ShowUnlessClosed(bgra, width, height);
+                        shown.TrySetResult();
+                    } catch (Exception e) {
+                        shown.TrySetException(e);
+                    }
+                }));
+            } catch (Exception e) when (_closed && IsClosedWindowError(e)) {
+                // Closed before the frame could be posted: dropped (DR-154).
+                return default;
+            }
+
+            // A form that closes before its thread takes the frame never takes it: the close ends the wait instead.
+            return new ValueTask(Task.WhenAny(shown.Task, _closedSignal.Task).Unwrap().WaitAsync(cancellationToken));
         }
+
+        /// <summary>
+        ///     Shows the frame unless the form has closed: the form's thread checks again after a frame waited in its queue, and
+        ///     the caller's thread after <see cref="Control.InvokeRequired"/> answered false because the window was gone.
+        /// </summary>
+        /// <param name="bgra">The frame as opaque BGRA rows.</param>
+        /// <param name="width">The frame's width.</param>
+        /// <param name="height">The frame's height.</param>
+        private void ShowUnlessClosed(byte[] bgra, int width, int height) {
+            if (!_closed)
+                Show(bgra, width, height);
+        }
+
+        /// <summary>
+        ///     Whether an exception from <see cref="Control.Invoke(Delegate)"/> or <see cref="Control.BeginInvoke(Delegate)"/>
+        ///     is the window's closing reaching the call: the form's thread ended with the call queued
+        ///     (<see cref="InvalidAsynchronousStateException"/>), or the window was already destroyed or disposed
+        ///     (<see cref="InvalidOperationException"/>, <see cref="ObjectDisposedException"/> among them).
+        /// </summary>
+        /// <param name="e">The exception.</param>
+        /// <returns>Whether it is one of those.</returns>
+        private static bool IsClosedWindowError(Exception e) => e is InvalidAsynchronousStateException or InvalidOperationException;
 
         /// <summary>
         ///     Puts a frame into <see cref="PictureFrame"/> as a new 32-bit bitmap of its pixels, disposing the bitmap it
@@ -314,35 +393,78 @@ namespace Gym.Rendering.WinForm {
         /// <summary>
         ///     Closes and disposes the form and ends its message loop's thread (the contract's <see cref="IEnvViewer.Close"/>);
         ///     from another thread it waits for the form's thread to do it. A close made here is never turned into a
-        ///     <see cref="ViewerInputKind.Close"/> report.
+        ///     <see cref="ViewerInputKind.Close"/> report. A form already closed, by the user's X or an earlier close, is left
+        ///     as it is (DR-154).
         /// </summary>
+        /// <remarks>
+        ///     Only the form's own thread ever runs the close, whose <see cref="Application.ExitThread"/> ends the message loop
+        ///     of the thread it runs on. Which thread that is comes from <c>_ownThreadId</c>, never from
+        ///     <see cref="Control.InvokeRequired"/>: once the user's X has destroyed the window that answers false on every
+        ///     thread, and an env disposed after that closed its caller's own message loop (issue #22's second half).
+        /// </remarks>
         void IEnvViewer.Close() {
-            if (InvokeRequired) {
-                Invoke(new Action(CloseOnOwnThread));
+            if (_closed || IsDisposed)
+                return;
+            if (Environment.CurrentManagedThreadId == _ownThreadId) {
+                CloseOnOwnThread();
                 return;
             }
 
-            CloseOnOwnThread();
+            try {
+                Invoke(new Action(CloseUnlessClosed));
+            } catch (Exception e) when (IsClosedWindowError(e) && (_closed || IsDisposed || !IsHandleCreated)) {
+                // The window closed, or its thread ended, before this close reached it: closed either way. A form that never
+                // had a window (made by hand, never shown) has no thread to ask.
+            }
         }
 
-        /// <summary>Closes the form without blocking (DR-85); completes once the form's thread has closed it.</summary>
+        /// <summary>
+        ///     Closes the form without blocking (DR-85); completes once the form has closed, by this close or, first, by the
+        ///     user's X. A form already closed gives a completed task (DR-154).
+        /// </summary>
         /// <returns>The pending close.</returns>
         public ValueTask CloseAsync() {
-            if (!InvokeRequired) {
+            if (_closed || IsDisposed)
+                return default;
+            if (Environment.CurrentManagedThreadId == _ownThreadId) {
                 CloseOnOwnThread();
                 return default;
             }
 
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            BeginInvoke(new Action(() => {
-                try {
-                    CloseOnOwnThread();
-                    closed.SetResult();
-                } catch (Exception e) {
-                    closed.SetException(e);
-                }
-            }));
-            return new ValueTask(closed.Task);
+            try {
+                BeginInvoke(new Action(() => {
+                    try {
+                        CloseUnlessClosed();
+                        closed.TrySetResult();
+                    } catch (Exception e) {
+                        closed.TrySetException(e);
+                    }
+                }));
+            } catch (Exception e) when (IsClosedWindowError(e) && (_closed || IsDisposed || !IsHandleCreated)) {
+                return default;
+            }
+
+            // A form that closes some other way first never runs the queued close: its closing ends the wait instead.
+            return new ValueTask(Task.WhenAny(closed.Task, _closedSignal.Task).Unwrap());
+        }
+
+        /// <summary>The queued close, on the form's thread: closes unless the user's X closed the form while it waited.</summary>
+        private void CloseUnlessClosed() {
+            if (!_closed)
+                CloseOnOwnThread();
+        }
+
+        /// <summary>
+        ///     Marks the form closed however it closed, the user's X with input off, a close through the contract or Windows
+        ///     (DR-154): later frames are dropped, closing again does nothing, and an async render or close still waiting
+        ///     completes. With input on the user's X never gets here: <see cref="OnFormClosing"/> cancels it and reports it.
+        /// </summary>
+        /// <param name="e">The close, passed on after the mark, so the form's own handlers already see it closed.</param>
+        protected override void OnFormClosed(FormClosedEventArgs e) {
+            _closed = true;
+            base.OnFormClosed(e);
+            _closedSignal.TrySetResult();
         }
 
         /// <summary>0.2's name for closing: closes the form as <see cref="IEnvViewer.Close"/> does, kept so 0.2 code compiles until 2.0 (DR-58, DR-85).</summary>

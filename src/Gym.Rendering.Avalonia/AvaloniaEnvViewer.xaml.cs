@@ -43,7 +43,8 @@ namespace Gym.Rendering.Avalonia {
     ///     </para>
     ///     <para>
     ///     Before <see cref="BeginInput"/> nothing changes: the close button closes the window, as it always has for the
-    ///     human-mode windows of envs.
+    ///     human-mode windows of envs. The env keeps stepping after that, its later frames are dropped without an error, and
+    ///     <see cref="IEnvViewer.Close"/> then does nothing (DR-154), as with the Windows Forms viewer.
     ///     </para>
     ///     <para>
     ///     It renders both ways the viewer contract offers (DR-85): <see cref="Render"/> waits for the UI thread to take the
@@ -68,6 +69,13 @@ namespace Gym.Rendering.Avalonia {
 
         /// <summary>Whether input is reported (<see cref="BeginInput"/> ran); read on the UI thread, set on any.</summary>
         private volatile bool _inputEnabled;
+
+        /// <summary>
+        ///     Set once the window has closed (<see cref="OnClosed"/>), by the user's X with input off or by Avalonia: later
+        ///     frames are dropped and a close does nothing (DR-154), as the Windows Forms viewer does, instead of drawing into
+        ///     and hiding a window that is gone. A close through the contract only hides the window, so it never sets this.
+        /// </summary>
+        private volatile bool _closed;
 
         /// <summary>
         ///     The client size the window keeps, in physical pixels: the frame size it was opened for, then the size of each
@@ -147,21 +155,25 @@ namespace Gym.Rendering.Avalonia {
 
         /// <summary>
         ///     Shows a frame, replacing the previous one; the frame stays the caller's (its pixels are copied first). From
-        ///     another thread it waits up to 4 seconds for the UI thread to take the frame.
+        ///     another thread it waits up to 4 seconds for the UI thread to take the frame. Once the user has closed the window
+        ///     the frame is dropped and this returns at once (DR-154).
         /// </summary>
         /// <param name="frame">The frame, <c>(H, W, 3)</c>; another dtype is cast to uint8.</param>
         /// <exception cref="ArgumentNullException">Thrown when <paramref name="frame"/> is <see langword="null"/>.</exception>
-        /// <exception cref="ArgumentException">Thrown for a frame that is not <c>(H, W, 3)</c>.</exception>
+        /// <exception cref="ArgumentException">Thrown for a frame that is not <c>(H, W, 3)</c>, closed window or not.</exception>
         /// <exception cref="TimeoutException">Thrown when the UI thread did not take the frame within 4 seconds (<c>Rendering timed out.</c>).</exception>
         public void Render(NDArray frame) {
             // copied on the caller's thread, so the caller may reuse the frame however the UI thread is scheduled
             byte[] bgra = ViewerFrames.ToBgra(frame, out int width, out int height);
+            // The window was closed: the env keeps stepping and the frame is dropped (DR-154).
+            if (_closed)
+                return;
             if (Dispatcher.UIThread.CheckAccess()) {
-                ShowFrame(bgra, width, height);
+                ShowFrameUnlessClosed(bgra, width, height);
             } else {
                 RenderResetEvent.Reset();
                 Dispatcher.UIThread.InvokeAsync(() => {
-                    ShowFrame(bgra, width, height);
+                    ShowFrameUnlessClosed(bgra, width, height);
                     RenderResetEvent.Set();
                 }, DispatcherPriority.MaxValue);
                 // The synchronous path (DR-85) waits on an event, not a task: the UI thread never waits on this one, so the
@@ -173,24 +185,40 @@ namespace Gym.Rendering.Avalonia {
 
         /// <summary>
         ///     Shows a frame without blocking (DR-85): the frame's pixels are copied on the caller's thread, then handed to the
-        ///     UI thread, and the task completes once the UI has taken them. On the UI thread itself it completes at once.
+        ///     UI thread, and the task completes once the UI has taken them. On the UI thread itself it completes at once. Once
+        ///     the user has closed the window the frame is dropped and the task is already complete (DR-154).
         /// </summary>
         /// <param name="frame">The frame, <c>(H, W, 3)</c>; it stays the caller's, copied before this returns its task.</param>
         /// <param name="cancellationToken">Cancels the wait for the UI thread; the frame may still be shown.</param>
         /// <returns>The pending render.</returns>
         /// <exception cref="ArgumentNullException">Thrown when <paramref name="frame"/> is <see langword="null"/>.</exception>
-        /// <exception cref="ArgumentException">Thrown for a frame that is not <c>(H, W, 3)</c>.</exception>
+        /// <exception cref="ArgumentException">Thrown for a frame that is not <c>(H, W, 3)</c>, closed window or not.</exception>
         /// <exception cref="OperationCanceledException">Thrown, or through the task, when <paramref name="cancellationToken"/> is cancelled first.</exception>
         public ValueTask RenderAsync(NDArray frame, CancellationToken cancellationToken = default) {
             cancellationToken.ThrowIfCancellationRequested();
             byte[] bgra = ViewerFrames.ToBgra(frame, out int width, out int height);
+            if (_closed)
+                return default;
             if (Dispatcher.UIThread.CheckAccess()) {
-                ShowFrame(bgra, width, height);
+                ShowFrameUnlessClosed(bgra, width, height);
                 return default;
             }
 
-            Task shown = Dispatcher.UIThread.InvokeAsync(() => ShowFrame(bgra, width, height), DispatcherPriority.MaxValue).GetTask();
+            // The shared UI thread outlives the window, so the posted frame always runs: closed by then, it is dropped there.
+            Task shown = Dispatcher.UIThread.InvokeAsync(() => ShowFrameUnlessClosed(bgra, width, height), DispatcherPriority.MaxValue).GetTask();
             return new ValueTask(shown.WaitAsync(cancellationToken));
+        }
+
+        /// <summary>
+        ///     Shows the frame unless the window has closed, on the UI thread: a frame posted before the user's X runs after the
+        ///     window is gone, and is dropped then (DR-154).
+        /// </summary>
+        /// <param name="bgra">The frame as opaque BGRA rows.</param>
+        /// <param name="width">The frame's width.</param>
+        /// <param name="height">The frame's height.</param>
+        private void ShowFrameUnlessClosed(byte[] bgra, int width, int height) {
+            if (!_closed)
+                ShowFrame(bgra, width, height);
         }
 
         /// <summary>
@@ -260,27 +288,51 @@ namespace Gym.Rendering.Avalonia {
         /// <summary>
         ///     Hides the window (the contract's <see cref="IEnvViewer.Close"/>): the Avalonia app is shared by every viewer of
         ///     the process, so the window is not destroyed. From another thread the hide is posted to the UI thread and this
-        ///     returns at once.
+        ///     returns at once. A window the user has closed is left as it is (DR-154).
         /// </summary>
         void IEnvViewer.Close() {
+            if (_closed)
+                return;
             //invoke if required
             if (!Dispatcher.UIThread.CheckAccess()) {
-                Dispatcher.UIThread.InvokeAsync(Hide, DispatcherPriority.MaxValue);
+                Dispatcher.UIThread.InvokeAsync(HideUnlessClosed, DispatcherPriority.MaxValue);
                 return;
             }
 
-            Hide();
+            HideUnlessClosed();
         }
 
-        /// <summary>Hides the window without blocking (DR-85); completes once the UI thread has hidden it.</summary>
+        /// <summary>
+        ///     Hides the window without blocking (DR-85); completes once the UI thread has hidden it. A window the user has
+        ///     closed gives a completed task (DR-154).
+        /// </summary>
         /// <returns>The pending close.</returns>
         public ValueTask CloseAsync() {
+            if (_closed)
+                return default;
             if (Dispatcher.UIThread.CheckAccess()) {
-                Hide();
+                HideUnlessClosed();
                 return default;
             }
 
-            return new ValueTask(Dispatcher.UIThread.InvokeAsync(Hide, DispatcherPriority.MaxValue).GetTask());
+            return new ValueTask(Dispatcher.UIThread.InvokeAsync(HideUnlessClosed, DispatcherPriority.MaxValue).GetTask());
+        }
+
+        /// <summary>The hide, on the UI thread, unless the user's X closed the window while it waited there (DR-154).</summary>
+        private void HideUnlessClosed() {
+            if (!_closed)
+                Hide();
+        }
+
+        /// <summary>
+        ///     Marks the window closed (DR-154): the user's X with input off, or Avalonia closing it. Later frames are dropped
+        ///     and a close does nothing. With input on the user's X never gets here: <see cref="OnClosing"/> cancels it and
+        ///     reports it.
+        /// </summary>
+        /// <param name="e">The event's arguments, passed on after the mark.</param>
+        protected override void OnClosed(EventArgs e) {
+            _closed = true;
+            base.OnClosed(e);
         }
 
         /// <summary>0.2's name for closing: hides the window as <see cref="IEnvViewer.Close"/> does, kept so 0.2 code compiles until 2.0 (DR-58, DR-85).</summary>
