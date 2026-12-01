@@ -174,24 +174,24 @@ NumSharp.Lite reference ([migrating from 0.2](https://github.com/SciSharp/Gym.NE
 using System;
 using Gym;
 using Gym.Envs;
+using NumSharp;
 
 // make builds the registered env inside Gymnasium's wrappers: TimeLimit(500), OrderEnforcing, PassiveEnvChecker.
-using IEnv env = Gymnasium.Make("CartPole-v1");
+using Env<NDArray, NDArray> env = Gymnasium.Make<NDArray, NDArray>("CartPole-v1");
 env.ActionSpace.Seed(42);
-(object? observation, Info info) = env.Reset(seed: 42);
+(NDArray observation, Info info) = env.Reset(seed: 42);
 double episodeReturn = 0;
 while (true) {
-    object? action = env.ActionSpace.Sample();   // 0 (push left) or 1 (push right)
-    (observation as IDisposable)?.Dispose();     // the arrays an env returns belong to the caller
+    using NDArray action = env.ActionSpace.Sample();   // 0 (push left) or 1 (push right)
+    observation.Dispose();                            // the arrays an env returns belong to the caller
     (observation, double reward, bool terminated, bool truncated, info)
         = env.Step(action);
-    (action as IDisposable)?.Dispose();
     episodeReturn += reward;
     if (terminated || truncated)
         break;
 }
 
-(observation as IDisposable)?.Dispose();
+observation.Dispose();
 Console.WriteLine($"Episode return: {episodeReturn}");
 ```
 
