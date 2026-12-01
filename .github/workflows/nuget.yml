@@ -1,15 +1,19 @@
 # Publishes Gym.NET's five packages to nuget.org through trusted publishing (DR-155): no API key is stored anywhere.
 #
 # Run by hand, for a tag whose GitHub release already exists (Actions > NuGet > Run workflow, tag "v1.0.1"): the
-# maintainer runs the push, the workflow does the rest. It builds the five packages from the tag as a release is built
-# (Release, ContinuousIntegrationBuild=true, so GYMNET0011 stops it on an SDK without .NET 11 and GYMNET0012/0013 guard
-# the package layout), checks that each version is the tag's, attaches the nupkgs and their SHA-256 files to the GitHub
-# release, then exchanges GitHub's OIDC token for a one-hour nuget.org API key (NuGet/login) and pushes.
+# maintainer runs the push, the workflow does the rest. One job builds the five packages from the tag as a release is
+# built (Release, ContinuousIntegrationBuild=true, so GYMNET0011 stops it on an SDK without .NET 11 and GYMNET0012/0013
+# guard the package layout), checks that each version is the tag's, and attaches the nupkgs and their SHA-256 files to
+# the GitHub release. Two jobs then push them, each exchanging GitHub's OIDC token for a one-hour nuget.org API key
+# (NuGet/login).
 #
-# nuget.org's side, once: a trusted publishing policy (nuget.org > your name > Trusted Publishing) with Repository Owner
-# SciSharp, Repository Gym.NET and Workflow File nuget.yml, owned by the account whose name the repository secret
-# NUGET_USER holds. A policy covers the packages its owner owns (and new ids, when its scope allows new packages), so
-# that account must own, or co-own, all five ids.
+# Two push jobs, because the five ids have two owners on nuget.org and a trusted publishing policy covers the packages
+# of one owner: elibelash owns Gym.NET, Gym.NET.Rendering.WinForm and, from its first push, Gym.NET.Rendering; the
+# SciSharp organization owns Gym.NET.Environments and Gym.NET.Rendering.Avalonia. nuget.org holds one policy for each
+# (both created by elibelash, the account the repository secret NUGET_USER names; Repository Owner SciSharp, Repository
+# Gym.NET, Workflow File nuget.yml), told apart by the GitHub environment in the job's token: "nuget" for elibelash's
+# three ids, "nuget-scisharp" for SciSharp's two. A token matches one policy, so each job pushes only its owner's ids.
+# SciSharp's job runs second: Gym.NET.Environments depends on the other three.
 #
 # Windows: Gym.NET.Rendering.WinForm targets net*-windows. Re-running for the same tag is safe: the release upload
 # replaces its assets and nuget.org skips versions it already has.
@@ -36,8 +40,8 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
 
 jobs:
-  publish:
-    name: publish ${{ inputs.tag }}
+  build:
+    name: build ${{ inputs.tag }}
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -88,8 +92,9 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: nupkgs-${{ inputs.tag }}
+          name: nupkgs
           path: ${{ env.NUPKGS }}
+          if-no-files-found: error
 
       - name: Attach to the GitHub release
         shell: pwsh
@@ -99,6 +104,23 @@ jobs:
           gh release upload '${{ inputs.tag }}' (Get-ChildItem $env:NUPKGS | ForEach-Object FullName) --clobber --repo $env:GITHUB_REPOSITORY
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+  # elibelash's three ids, through the policy for environment "nuget". The new Gym.NET.Rendering is pushed here, the
+  # policy allowing new packages, so elibelash owns it.
+  push-elibelash:
+    name: push Gym.NET, Gym.NET.Rendering, Gym.NET.Rendering.WinForm
+    needs: build
+    runs-on: ubuntu-latest
+    environment: nuget
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: nupkgs
+          path: nupkgs
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
       # The key is requested right before the push: it lives one hour, and each OIDC token buys one key.
       - name: NuGet login (OIDC to a temporary API key)
         uses: NuGet/login@v1
@@ -107,7 +129,42 @@ jobs:
           user: ${{ secrets.NUGET_USER }}
 
       - name: Push to nuget.org
-        shell: pwsh
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
         run: |
-          dotnet nuget push (Join-Path $env:NUPKGS '*.nupkg') --api-key '${{ steps.login.outputs.NUGET_API_KEY }}' --source https://api.nuget.org/v3/index.json --skip-duplicate
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          set -euo pipefail
+          for id in Gym.NET Gym.NET.Rendering Gym.NET.Rendering.WinForm; do
+            # Exactly this id's nupkg (Gym.NET.* would match the others too).
+            dotnet nuget push "nupkgs/${id}."[0-9]*.nupkg --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          done
+
+  # The SciSharp organization's two ids, through the policy for environment "nuget-scisharp", after their dependencies.
+  push-scisharp:
+    name: push Gym.NET.Environments, Gym.NET.Rendering.Avalonia
+    needs: [build, push-elibelash]
+    runs-on: ubuntu-latest
+    environment: nuget-scisharp
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: nupkgs
+          path: nupkgs
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: NuGet login (OIDC to a temporary API key)
+        uses: NuGet/login@v1
+        id: login
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
+      - name: Push to nuget.org
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          set -euo pipefail
+          for id in Gym.NET.Environments Gym.NET.Rendering.Avalonia; do
+            dotnet nuget push "nupkgs/${id}."[0-9]*.nupkg --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          done
