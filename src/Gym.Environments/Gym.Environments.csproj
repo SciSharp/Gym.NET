@@ -101,11 +101,17 @@
   <!-- DR-17's app-side registration: buildTransitive/Gym.NET.Environments.targets compiles GymNetEnvironmentsRegistration.cs
        into every C# project consuming the package, so the built-in ids register before Main. The .cs file is the consumer's,
        not this library's: it is removed from this project's own compile (the SDK would glob it in) and packed beside the
-       targets. -->
+       targets.
+       Both go under buildTransitive/net8.0/ in the package, never at buildTransitive/'s root (DR-153): NuGet counts a
+       framework-neutral build asset as compatible with every framework, so a root-level targets file let a net472 or
+       net6.0 project install the package with no lib at all and then fail to compile the injected file (CS0234 on
+       ModuleInitializer, CS0400 on Gym) instead of getting NuGet's NU1202 at install. Under net8.0/ they reach net8.0 and
+       every later framework (net10.0, net11.0, the -windows ones), the frameworks the libs target. The source folder stays
+       where it is: the examples and tests import the targets by path. -->
   <ItemGroup>
     <Compile Remove="buildTransitive\**" />
-    <None Include="buildTransitive\Gym.NET.Environments.targets" Pack="true" PackagePath="buildTransitive\" />
-    <None Include="buildTransitive\GymNetEnvironmentsRegistration.cs" Pack="true" PackagePath="buildTransitive\" />
+    <None Include="buildTransitive\Gym.NET.Environments.targets" Pack="true" PackagePath="buildTransitive\net8.0\" />
+    <None Include="buildTransitive\GymNetEnvironmentsRegistration.cs" Pack="true" PackagePath="buildTransitive\net8.0\" />
   </ItemGroup>
   <!-- NumSharp.Build, the [NDScoped] IL weaver of decision D19: after compile it wraps each [NDScoped] method's body in an
        NDScope, so a method's temporary arrays are reclaimed while its results (and the INDArrayCarrier results,

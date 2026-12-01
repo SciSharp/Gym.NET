@@ -41,4 +41,30 @@
            Text="$(MSBuildProjectFile) sets PackageReadmeFile='$(PackageReadmeFile)', but Gym.NET packages must not embed a README: nuget.org always shows an embedded readme and then ignores the owner-editable one, so this version's README tab could never be given its release notes after publishing, and the repository's README.md is written for GitHub (HTML) and would show as text on nuget.org. Remove PackageReadmeFile and the packed README.md item; see the comment in Directory.Build.targets." />
   </Target>
 
+  <!-- No framework-neutral build asset in any package (DR-153, 2026-12-01).
+
+       WHY. NuGet decides whether a package fits a project from every asset group it carries, and a file at the root of a
+       package's build/ or buildTransitive/ folder belongs to no framework, so it fits all of them. Gym.NET.Environments
+       1.0.0+rc1 packed its registration targets that way: a net472 or net6.0 project installed it without NU1202, got no
+       lib at all, and failed to compile the .cs the targets inject (issue #14's report, made worse). Under a framework
+       folder (buildTransitive/net8.0/) the asset fits only the frameworks the libs target, and NuGet refuses the rest at
+       install with NU1202, naming the supported frameworks.
+
+       ENFORCED. This target fails the pack of any project that packs a None or Content item into the root of build/ or
+       buildTransitive/ (a PackagePath of "buildTransitive\" or "build/x.targets"), before the nuspec is written, so the
+       mistake cannot reach nuget.org, where a published package is immutable. It hooks GenerateNuspec, as GYMNET0012 does. -->
+  <Target Name="GymNetForbidFrameworkNeutralBuildAssets"
+          BeforeTargets="GenerateNuspec">
+    <ItemGroup>
+      <!-- Qualified metadata, one item type at a time: items without Pack or PackagePath read as empty, not as an error. -->
+      <_GymNetRootBuildAsset Include="@(None)"
+                             Condition="'%(None.Pack)' == 'true' and $([System.Text.RegularExpressions.Regex]::IsMatch('%(None.PackagePath)', '^(build|buildTransitive)[\\/]+[^\\/]*$'))" />
+      <_GymNetRootBuildAsset Include="@(Content)"
+                             Condition="'%(Content.Pack)' == 'true' and $([System.Text.RegularExpressions.Regex]::IsMatch('%(Content.PackagePath)', '^(build|buildTransitive)[\\/]+[^\\/]*$'))" />
+    </ItemGroup>
+    <Error Code="GYMNET0013"
+           Condition="'@(_GymNetRootBuildAsset)' != ''"
+           Text="$(MSBuildProjectFile) packs @(_GymNetRootBuildAsset->'%(Identity)', ', ') at the root of build/ or buildTransitive/, which makes the package fit every target framework: a project the libs do not target would install it without NU1202 and then fail to build. Pack it under a framework folder, as buildTransitive\net8.0\ (DR-153); see the comment in Directory.Build.targets." />
+  </Target>
+
 </Project>
