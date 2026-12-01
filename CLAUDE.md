@@ -234,7 +234,8 @@ dotnet build src/Gym.Rendering.WinForm/Gym.Rendering.WinForm.csproj -c Release
 dotnet run --project examples/CartPole -c Release
 dotnet run --project examples/Hopper -c Release
 
-# The packages (version 1.0.0+rc1, decision D25: NuGet resolves it as 1.0.0, so the next release is 1.0.1; each carries THIRD-PARTY-NOTICES.md and no README, GYMNET0012) into a folder of your choice.
+# The packages (version 1.0.1, the release after 1.0.0+rc1, which NuGet read as 1.0.0, decision D25; each carries THIRD-PARTY-NOTICES.md, no README, GYMNET0012, and no build asset outside a framework folder, GYMNET0013) into a folder of your choice.
+# nuget.org receives them from .github/workflows/nuget.yml, run by hand for the release's tag (trusted publishing, DR-155).
 # Build, not pack: with GeneratePackageOnBuild the Pack target skips the build, so `dotnet pack` on a fresh clone fails with NU5026
 # (the DLLs to pack do not exist yet); the build packs each project as it finishes. A release build adds -p:ContinuousIntegrationBuild=true.
 dotnet build src/Gym/Gym.csproj -c Release -p:ContinuousIntegrationBuild=true -p:PackageOutputPath=<folder>   # and the same for the four other packaged projects
