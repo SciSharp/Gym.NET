@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| **Status** | Planned 2026-11-22; the page designed whole on 2026-11-23. E1 (the Environments section), E2 (the game-manual panel) and E3 (CartPole's page, the template, the facts test) are done; E3 waits for the maintainer's review before E4 to E8 start. The designs are approved in [`DESIGN_REVIEW.md`](DESIGN_REVIEW.md), round 33 (DR-102…DR-106) and round 35 (DR-111…DR-116) |
+| **Status** | Planned 2026-11-22; the page designed whole on 2026-11-23. E1 (the Environments section), E2 (the game-manual panel), E3 (CartPole's page, the template, the facts test) and E4 (classic control's other four pages, with the new MountainCarContinuous example) are done; the maintainer answered E3 with "Lets continue". E5 (toy text) is next. The designs are approved in [`DESIGN_REVIEW.md`](DESIGN_REVIEW.md), round 33 (DR-102…DR-106), round 35 (DR-111…DR-116) and round 38 (DR-124, DR-125) |
 | **Asked for** | The maintainer: "We need to plan for envs docs properly. the SELECT YOUR ENV side menu needs to be improved AND a button linking to proper docfx env doc page. We will need to decide how env doc page looks and contains. including indepth, external links, original source ported from (you can find the sessions using am cli), A GIF playing 1/2 width of the doc article, api, code examples, observable, reward, alllllll other" |
 | **Delivers** | 23 environment pages on the docs site, one per page of Gymnasium's environment docs; an Environments page holding the gallery beside the pages' sidebar; the gallery's NOW PLAYING panel as a game manual whose button opens the env's page |
-| **Gates** | A step starts only when its designs are approved (they are: DR-102…DR-106, DR-111…DR-116). A question none of them answers goes back to the maintainer first |
+| **Gates** | A step starts only when its designs are approved (they are: DR-102…DR-106, DR-111…DR-116, DR-124, DR-125, DR-128, DR-131). A question none of them answers goes back to the maintainer first |
 
 ---
 
@@ -67,16 +67,16 @@ held for MuJoCo. This section is the specification they settled.
 | 1 | (banner and lead) | the 8-bit banner (2.1), then one paragraph: what the env is and what makes it hard | written |
 | 2 | Description | the problem, where it comes from (its paper), what the agent must learn | Gymnasium's docstring, rewritten in Gym.NET's voice (it is MIT); the paper |
 | 3 | Quick start | full width, below the infobox: make, reset and step in C# and Python (Gymnasium) tabs, the package to add; then "Play it, or watch the agent": the example's `--play` command and keys where it is playable, and the command that shows the infobox's agent in a window | compiled samples (DR-105), `examples/<Env>` |
-| 4 | How it works | the figure (2.6), the mechanics as math, the constants or joints table with Gym.NET's and Gymnasium's names and footgun notes, what simulates the env (DR-114) | the code, the model, Gymnasium's source |
-| 5 | Action space | a table: each action or each dimension, its meaning, its range (MuJoCo: each motor and its gear) | the docstring, checked against the space |
-| 6 | Observation space | a table: index, meaning, joint, type, unit or min and max; notes where the bounds differ from what an episode allows | the docstring, checked against the space |
-| 7 | Rewards | how each step is scored, the options that change it | the docstring and the code |
-| 8 | Starting state | the reset distribution, the reset options | the docstring and the code |
-| 9 | Episode end | termination conditions, truncation (the `TimeLimit` that `Make` adds) | the docstring and the registry |
-| 10 | Arguments | three columns (DR-116): Gymnasium's keyword over the C# parameter, the type over the default, the effect with its footguns; the generated options record; settable physics properties | the constructor, checked by the test |
-| 11 | Info | the keys, their members, their meaning, whether reset sends them; the typed info record | the info record (DR-91, DR-95) |
-| 12 | Rendering | each render mode, the frame, human mode's viewer; MuJoCo's cameras (which one draws by default), `depth_array`, `rgbd_tuple` | the code |
-| 13 | Episode anatomy | the infobox's episode beside an SVG chart of every step, a cursor following the video and a live readout (DR-115) | the example's trace (2.6) |
+| 4 | Episode anatomy | right above How it works (DR-142): the infobox's episode beside an SVG chart of every step, a cursor following the video and a live readout (DR-115) | the example's trace (2.6) |
+| 5 | How it works | the figure (2.6), the mechanics as math, the constants or joints table with Gym.NET's and Gymnasium's names and footgun notes, what simulates the env (DR-114) | the code, the model, Gymnasium's source |
+| 6 | Action space | a table: each action or each dimension, its meaning, its range (MuJoCo: each motor and its gear) | the docstring, checked against the space |
+| 7 | Observation space | a table: index, meaning, joint, type, unit or min and max; notes where the bounds differ from what an episode allows | the docstring, checked against the space |
+| 8 | Rewards | how each step is scored, the options that change it | the docstring and the code |
+| 9 | Starting state | the reset distribution, the reset options | the docstring and the code |
+| 10 | Episode end | termination conditions, truncation (the `TimeLimit` that `Make` adds) | the docstring and the registry |
+| 11 | Arguments | three columns (DR-116): Gymnasium's keyword over the C# parameter, the type over the default, the effect with its footguns; `Make` by keyword and by the generated options record in a C# tab beside Gymnasium's `gym.make` (DR-141); settable physics properties | the constructor, checked by the test |
+| 12 | Info | the keys, their members, their meaning, whether reset sends them; the typed info record | the info record (DR-91, DR-95) |
+| 13 | Rendering | each render mode, the frame, human mode's viewer; MuJoCo's cameras (which one draws by default), `depth_array`, `rgbd_tuple` | the code |
 | 14 | Code examples | about six per env, each with C# and Python (Gymnasium) tabs: the make/reset/step loop, then what is particular to the env (reset options, the options record, physics, cameras, wrappers, vector envs) | compiled samples (DR-105) |
 | 15 | Agents and examples | the infobox's agent (policy, seed, steps, return), the `examples/<Env>` project (`<Env>Program.cs`), its commands and keyboard keys, `--record` | `examples/`, `tests/Gym.Tests/Agents` |
 | 16 | Vectorized environment | `MakeVec`: the vector entry point where one exists, sync and async | the registry |
@@ -101,11 +101,13 @@ held for MuJoCo. This section is the specification they settled.
 | each MuJoCo env | its v4 id: what v5 changed, and that the frames are identical (measured: 0 differing pixels from the same seed, InvertedDoublePendulum's only through v4's camera, which Gymnasium's v5 leaves unused); `Pusher-v4` refuses on MuJoCo 3+, as Gymnasium's does | none |
 
 `MountainCarContinuous-v0` keeps its own page, as in Gymnasium (it differs from MountainCar-v0 in the flag, at 0.45
-instead of 0.5, and in its continuous action). It has no cartridge and no example. DR-104 gave it a loop from a
-docs-only recipe in `tools/showreel/Episodes.cs` (energy pumping with the continuous force), written by the `gallery`
-command without a cartridge entry in `envs.json`. Since DR-112, the pages' episodes come from the examples, so this
-page needs one of two sources. **Open, to ask before E4**: a new `examples/MountainCarContinuous`, which records it as
-the others do, or DR-104's showreel recipe as the one exception.
+instead of 0.5, and in its continuous action). It has no cartridge. DR-104 gave it a loop from a docs-only recipe in
+`tools/showreel/Episodes.cs`; since DR-112 the pages' episodes come from the examples, and the maintainer chose a new
+example for it (DR-124): `examples/MountainCarContinuous`, an energy-pumping controller with the continuous force,
+which records its page's media as the others do. The gallery still has no cartridge for it. Built in E4: full force the
+way the car moves and left from rest, which reaches the flag from seeds 0-99 in 75 to 86 steps (mean return 92.03,
+above the registry's 90; pushing right from rest, as MountainCar's rule does, averages 89.37); `--force F` replays it
+gentler (0.5: 96.10). The page's episode is seed 4, MountainCar's start: 78 steps, return 92.2, by way of the wall.
 
 ### 2.5 Reference sources
 
@@ -167,6 +169,11 @@ names the file that recorded it.
   sidebar lists (`docs/environments/toc.json`, read beside the manifest): the pages come family by family (E3 to E7),
   and the button never leads to a page not written yet.
 - **Keys.** Enter opens the selected env's page while focus is in the gallery; the arrows keep moving the cursor.
+- **The lock (DR-143).** A hover previews a cartridge; a click locks it, and while it is locked the pointer crossing
+  the other cartridges leaves NOW PLAYING alone, so a reader can pick mid-shelf and go to the panel or the sidebar.
+  A click on the locked cartridge, or Esc, releases it; a click on another moves it; the arrows, Home and End carry
+  it. Locked, the cursor settles: the frame stops blinking and stays gold, the arrow turns gold. The links line ends
+  with the hint, "click a cartridge to keep it", or "click it again or Esc to let go".
 - **Sticky floor.** The manual makes the panel taller than DR-101's tallest (516 px), so every env's panel was measured
   again (E2): the tallest is BipedalWalkerHardcore-v3's, 724 px once READ THE MANUAL shows (671 px while no page
   exists), and the floor moved from 660 px to 840 px of window height. Each manual row keeps to two lines in the
@@ -192,6 +199,12 @@ names the file that recorded it.
   samples' namespace is `Gym.Docs.EnvPageSamples`, outside `Gym.Tests`, where DR-06's `Gym.Tests.Gymnasium`
   namespace would shadow the `Gymnasium` facade the samples call. Code lines stay within about 80 characters: in
   DocFX's layout the article is 689 px wide at 1280 (807 at 1440), and a longer line scrolls.
+- **Samples in Gymnasium's shape** (round 42): a reset deconstructs into `(observation, info)` and each step assigns
+  back into the same names after disposing the observation it replaces, as Gymnasium's loop reads (DR-139); every
+  declaration names its type unless the right-hand side does (`new`, a cast), and a declaration longer than 85
+  columns as shown (an env page's code block shows 85 at 1280 px before it scrolls) breaks before its `=`. A reset
+  held with `using` is deconstructed on the next line (DR-140). Every C# sample with a Gymnasium counterpart has its
+  Python (Gymnasium) tab, run against Gymnasium when written (DR-141).
 - **The site build**: `docfx docs/docfx.json` with no new warnings; every internal link resolves; external links
   answer 200 at release; the headless checks of DR-101 extended to the manual panel (READ THE MANUAL and Enter open
   the right page and anchor) and the Environments page.
@@ -206,11 +219,13 @@ pushed when the maintainer says so.
 | E1 | The Environments section: `docs/environments/index.md` with the gallery (the shared include, `website-src/includes/arcade.md`), `toc.yml` with Overview (each family's entries come with its pages, E3 to E7), the navbar and docfx.json content entries; cartridge labels that wrap where the docs layout's shelf is narrow. **Done 2026-11-23** | DR-104, DR-106 |
 | E2 | The manual panel: 24 cartridges' manual lines in `Episodes.cs`, `envs.json`'s new fields, `main.js`/`main.css`, Enter, the sticky floor re-measured. **Done 2026-11-23** | DR-102 |
 | E3 | CartPole's page whole: the banner, the infobox and its CSS, the full-width quick start, the figure and the math, the code tabs and the anatomy chart's script in the `gymnet` template, every section, its samples; `examples/CartPole`'s `--record` and its media; every example's `Program.cs` renamed `<Env>Program.cs`; the facts test, the samples' test file. Reviewed by the maintainer before the rest. **Done 2026-11-23, awaiting that review** | DR-103, DR-105, DR-111…DR-116 |
-| E4 | Classic control: Acrobot, Mountain Car, Mountain Car Continuous (its episode's source asked first, 2.4), Pendulum; their examples' `--record` | DR-103…DR-105, DR-111…DR-116 |
-| E5 | Toy text: Blackjack, Cliff Walking, Frozen Lake (with the 8x8 section's loop), Taxi; their examples' `--record`, and the grid figure (DR-114's reading to confirm) | |
-| E6 | Box2D: Bipedal Walker (with Hardcore), Car Racing, Lunar Lander (with Continuous); their examples' `--record` with the bodies' pixels | |
-| E7 | MuJoCo: the 11 pages with their v4 sections, cameras and depth rendering; their examples' `--record` with the joints projected (HalfCheetah's mockup is the model) | |
-| E8 | The Performance rows not measured yet; the external links checked; the headless pass over every page and button | |
+| E4 | Classic control: Acrobot, Mountain Car, Mountain Car Continuous (with its new example, DR-124), Pendulum; their examples' `--record`. **Done 2026-11-23**: each figure equals Gymnasium's own frame of the same moment (0 differing pixels); the facts test reads negative thresholds and ignores `<wbr>`; square frames take `.gn-figure-narrow`; MountainCarContinuous's left-first rule averages 92.03 over seeds 0-99 (above the registry's 90) | DR-103…DR-105, DR-111…DR-116, DR-124 |
+| E5 | Toy text: Blackjack, Cliff Walking, Frozen Lake (with the 8x8 section's loop), Taxi; their examples' `--record`, and the grid figure (the env's frame, labelled: DR-125); Blackjack's hand found by a seed search (DR-128); the grid worlds' anatomy drawn on the board, a new band in `main.js` (DR-131). **Done 2026-11-23**: every figure and board equals Gymnasium's own frame of the same moment (0 differing pixels); the board band follows the presented video frame (`requestVideoFrameCallback`); the frames keep their own scale (Frozen Lake 2x `.gn-figure-pixel`, Cliff Walking 768 px `.gn-figure-wide` with `.gn-anatomy-wide`, Taxi 536 px `.gn-figure-medium`, Blackjack 1.25x `.gn-figure-art`); the facts test reads "no step limit", per-id thresholds, fractions and a section's own trace; Taxi-v4's threshold of 8 is above the best policy's 7.93; Blackjack's hand is 8 frames, not DR-128's 9 | DR-125, DR-128, DR-131 |
+| E6 | Box2D: Bipedal Walker (with Hardcore), Car Racing, Lunar Lander (with Continuous); their examples' `--record` with the bodies' pixels. **Done 2026-11-24**: every figure equals Gymnasium's own frame of the same moment after replaying the trace (0 differing pixels, the returns equal bit for bit), Car Racing's 96x96 observation too; the figures are the recorder's last frame (`RecordVideo.RecordedFrames`), since Lunar Lander's render ages its exhaust and Bipedal Walker's moves its lidar sweep; the legs' and feet's contact flags read 0 on the ground (one boolean over a chain of edges), and the pages warn; Bipedal Walker's hardcore section plays its own episode with a figure of its three obstacles; the readout shows 0 where `toFixed` gave −0 | DR-112…DR-116 |
+| E7 | MuJoCo: the 11 pages with their v4 sections, cameras and depth rendering; their examples' `--record` with the joints projected (HalfCheetah's mockup is the model). **Done 2026-11-24**: every replayed trace's return equals the recording's bit for bit in Gymnasium on MuJoCo 4.0.0; the figures are Gym.NET's own drawing, measured against Gymnasium's frame of the same state (0 pixels for InvertedDoublePendulum, 3 one-level pixels for InvertedPendulum, 7 for Reacher, 1,024 for Pusher, up to 45,452 of 456,000 for Humanoid) and every projected point within 0.3 px of MuJoCo's own anchor; the pages' green or amber frames badge follows MUJOCO_ASSESSMENT 18.3; a figure is the reset without noise from a free camera of known placement, Pusher's and Reacher's (no noise argument) the episode's own reset; Reacher's 50-step episode is recorded at 25 fps; the frame times are measured (`e7/frametime.cs`); Gymnasium's default camera does not follow a body (its `trackbodyid` on a free camera tracks nothing), which Hopper's and Walker2d's pages had said it did | DR-112…DR-116 |
+| E8 | The Performance rows not measured yet (MountainCarContinuous-v0's page says so and cites MountainCar-v0's); the external links checked; the headless pass over every page and button. **Done 2026-11-24**: Gymnasium's `benchmark_step` against `Performance.BenchmarkStep` (2-second warm-up, the medians of three interleaved 5-second rounds) for the 14 ids without a row, so MountainCarContinuous (3.2×), Cliff Walking (3.2×) and Blackjack (3.9×) have their own and every MuJoCo page one; the 218 external links of the env pages fetched: 211 answer 200, IEEE's and PubMed's 202 and 203 are bot pages over existing records, the two DOIs a publisher refuses or a first pass cut at a parenthesis resolve through doi.org's handle API; a headless sweep (`e8/qa-sweep.mjs`) of the 24 pages of the Environments toc at 1280 dark and 1440 light: no failed request, exception or console error, every image decoded, every infobox video playing, every anatomy drawn, every tab group C# and Python, every same-page anchor present, nothing wider than the article, the 137 same-site link targets 200 with their anchors, and each of the gallery's 24 cartridges opening its page | DR-36, DR-102 |
+| E9 | The maintainer's follow-ups once every page was live (round 42): the sidebar remembers its sections as NumSharp's does and the four families open by default (DR-138); every sample in Gymnasium's shape with its types spelled out (DR-139, DR-140): the 23 pages' samples, the guides, the README, the landing page and `examples/`; a Python (Gymnasium) twin beside every C# sample that has one: the 23 Arguments sections, the guides and the landing page's quick start, and below the README's (DR-141). **Done 2026-11-24**, not pushed (the maintainer: "Dont deploy or push yet") | DR-138…DR-141 |
+| E10 | Round 43: Episode anatomy right above How it works on the 23 pages (DR-142); the gallery's lock, a click keeping a cartridge on NOW PLAYING while the pointer crosses the others, its cursor settled (DR-143), on the landing page and the Environments page. **Done 2026-11-24**, not pushed | DR-142, DR-143 |
 
 ## 6. Risks
 

@@ -10,7 +10,7 @@ Gym.NET is a native C# (.NET) reinforcement learning environment toolkit and ben
 - **Roadmap:** `docs/plans/COMPLETION_PLAN.md` orders the work to one release, 1.0.0 (planned as 2.0 until decision D23 of 2026-11-12), through phases R0, P0r, P2, P3, P7, P4, P5, P6, P8, P9 (MuJoCo, resumed by DR-61) and P10, whose last step, P10.5, releases this tree as `v1.0.0+rc1` (the maintainer, 2026-11-21: CI green, then the fast-forward merge into `master` and the tag); it records the decisions D2–D25; `docs/plans/GYMNASIUM_PORT_PLAN.md` holds the per-area specifications.
 - **User docs (P10):** `docs/README.md` indexes the guides, `docs/architecture.md` and the release notes `docs/releases/RELEASE_1.0.0.md` (the body of the GitHub release `v1.0.0+rc1`); every code sample in them was compiled and run against the tree. Keep them true when the API changes.
 - **Release notes style:** the maintainer's house style, as the NumSharp and OptunaSharp releases have it: the GitHub copy of SciSharp/NumSharp's `.claude/skills/changelog/references/CHANGELOG_STYLE.md` (the local NumSharp checkout's copy is older). An owner-voice intro, `### 🧭 Overview`, a one-line `### 📦 New NuGet Packages` list, `## Detailed Breakdown` in one `<details>` block (📦, 📊, ✨, 🧩 Environments in NumSharp's ndarray slot, ⚡ with an `xLOW->xHIGH` Gymnasium ÷ Gym.NET explainer, 🎯, 🧰, 💥 last), then `### Install via NuGet` and the badge table; one bullet per physical line, ASCII hyphens only, no commit hashes, every number from a source, the Overview's counts matching the sections. The GitHub release body is the file without its H1 (and without the hidden "prepared" comment a draft carries until its release), and the release PR's body is that same text, under the release's title (the maintainer, 2026-11-21: "Gym.NET 1.0.0+rc1 - Gymnasium 1.4.0, Modernize and redesign Gym.NET"). On nuget.org the same text goes onto each package's README tab by hand (Manage > Readme > select the version > Custom): no package embeds a README, since an embedded one always wins over the owner's and can never change (`GYMNET0012`, `Directory.Build.targets`), so `README.md` is the repository's front page for GitHub alone and may use HTML. The Overview lists every env under the 39 ids, linked to its page in Gymnasium v1.4.0's documentation (`https://gymnasium.farama.org/v1.4.0/environments/<family>/<env>/`): move those links with a Gymnasium re-pin.
-- **Design gate:** `docs/plans/DESIGN_REVIEW.md` holds the approved implementation designs (DR-01…DR-127 and DR-132…DR-137; `master` holds its own DR-124…DR-131, and `journey1`'s DR-124…DR-127 move above `master`'s highest id at the merge, `master`'s DR-129, and above `journey1`'s DR-137). Implement only what an approved design covers; a design question no DR-xx answers goes back to the maintainer for review before the step continues.
+- **Design gate:** `docs/plans/DESIGN_REVIEW.md` holds the approved implementation designs (DR-01…DR-125 and DR-128…DR-152; DR-126 and DR-127 are unused: DR-129 moved `journey1`'s round 38, DR-124…DR-127, to round 46, DR-149…DR-152, when `journey1` merged for 1.0.1). Implement only what an approved design covers; a design question no DR-xx answers goes back to the maintainer for review before the step continues.
 - **Working branch:** `master`, from the 1.0.0+rc1 release on: `journey1`, the one working branch until then (decision D20), is fast-forwarded into it at that release.
 
 ---
@@ -161,17 +161,19 @@ refs/Gym.NET/
 │                                  #   Python (gymnasium_replay.py). Not in the sln; README.md has the commands
 ├── tools/agents/                  # import_agents.py: the expert agents (DR-109), from their pinned Hugging Face revisions into tests/Gym.Tests/Agents
 │
-├── examples/                      # One project per env the showreel plays (DR-74), all in Gym.NET.sln so API changes break their build;
+├── examples/                      # One project per env the showreel plays (DR-74), and MountainCarContinuous (DR-124), all in Gym.NET.sln so
+│   │                              #   API changes break their build;
 │   │                              #   README.md indexes them. Each plays a seeded episode with its agent (the showreel's: controllers,
 │   │                              #   Gymnasium's heuristics, value iteration, the expert agents' policy.json copies, DR-109), --render in a window,
 │   │                              #   --play from the keyboard through Play.Run where a few keys and the frame cost allow; each episode
 │   │                              #   is one [NDScoped] method (NumSharp.Build in every project, DR-80). Each program is
-│   │                              #   <Env>Program.cs, class <Env>Program (DR-112), so an env page names the file that recorded it
+│   │                              #   <Env>Program.cs, class <Env>Program (DR-112), so an env page names the file that recorded it; an
+│   │                              #   example whose env has a docs page takes --record <folder>, which writes that page's media
 │   ├── CartPole/                  # The first example (D13): the cross-entropy method over linear policies, 100 carts at once through
 │   │                              #   MakeVec, then a played episode; --controller the showreel's hand-written controller
 │   ├── HalfCheetah/               # Farama's TQC expert (expert.json) or the autopilot (--autopilot) through Gymnasium.Make, and the playable
 │   │                              #   HalfCheetah (moved from tools/parity), which compiles the engine in for its internals (CS0436 silenced)
-│   └── Acrobot/ … Walker2d/       # The other 22 envs, one folder each: <Env>Program.cs, README.md, and policy.json for the trained ones
+│   └── Acrobot/ … Walker2d/       # The other 23 envs, one folder each: <Env>Program.cs, README.md, and policy.json for the trained ones
 │
 ├── docs/                          # README.md (index), architecture.md, guides/ (getting_started, creating_custom_environments,
 │                                  #   migrating_to_1.0, development_and_testing), releases/RELEASE_1.0.0.md, plans/;

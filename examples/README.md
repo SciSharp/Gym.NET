@@ -1,7 +1,8 @@
 # Examples
 
-One project per environment the front-page showreel plays (DR-74): each plays its env with an agent, the same one the
-showreel shows, through Gym.NET's public API. CartPole also learns a policy from scratch, with the cross-entropy method.
+One project per environment the front-page showreel plays (DR-74), and one more, MountainCarContinuous, whose docs page
+needed an episode of its own (DR-124): each plays its env with an agent, the showreel's where it has one, through
+Gym.NET's public API. CartPole also learns a policy from scratch, with the cross-entropy method.
 
 ```bash
 dotnet run --project examples/Hopper -c Release                    # one seeded episode, headless: steps and return
@@ -23,6 +24,7 @@ returns. The env is built and disposed inside that method, the guides' rule for 
 | **Classic control** | | | |
 | [CartPole](CartPole) | The cross-entropy method (learned in seconds); `--controller`: hand-written state feedback around a swaying set point | Seed 3: 500 steps, return 500 | A / D |
 | [MountainCar](MountainCar) | Accelerate the way the car moves (energy pumping) | Seed 4: the flag in 122 steps | ← / → |
+| [MountainCarContinuous](MountainCarContinuous) | Full force the way the car moves, left from rest (energy pumping); `--force F` | Seed 4: the flag in 78 steps, return 92.2 | ← / → |
 | [Pendulum](Pendulum) | Energy pumping, then a PD controller near the top | Seed 5: 200 steps, return -114.1 | A / D |
 | [Acrobot](Acrobot) | Torque the second joint the way it turns | Seed 1: over the line in 65 steps | A / D |
 | **MuJoCo, control** | | | |
@@ -62,9 +64,32 @@ in slow motion; press D and the window skips frames instead.
 a walker or an arm takes a key pair, and the map lists every combination of the keys held, since Gymnasium's `play`
 looks up the exact set. The toy texts are turn-based: they step only while a key is held. Keyboard play is not offered
 for Pusher, Ant, Humanoid and HumanoidStandup, whose 7 to 17 motors would need 14 to 34 keys. It is not offered for
-Hopper, Walker2d and Swimmer either: `play` draws a frame per step, and their frames take 0.1 to 0.3 s against 8 to 40
-ms of simulated time per step, which would run the game 7 to 37 times slower than real time. HalfCheetah has its own
+Hopper, Walker2d and Swimmer either: `play` draws a frame per step, and their frames take 0.2 to 0.55 s against 8 to
+40 ms of simulated time per step, which would run the game 14 to 60 times slower than real time. HalfCheetah has its own
 game, which draws a cheap side view in real time.
+
+## Recording a docs page's media
+
+An example whose env has a page on the docs site records that page's media (DR-112): `--record <folder>` plays its
+seeded episode once more and writes `<id>.episode.mp4` (the whole episode, one frame per step at the env's render fps,
+through `RecordVideo` and `FfmpegVideoWriter`), `<id>.episode.json` (every step's state, action and reward, for the
+page's anatomy chart) and `<id>.figure.png` with `<id>.figure.json` (the frame How it works annotates, and the pixels
+its labels point at). Classic control's five record, into `docs/environments/classic_control/media`, Box2D's into
+`docs/environments/box2d/media`, MuJoCo's eleven into `docs/environments/mujoco/media`, and toy text's five, into
+`docs/environments/toy_text/media`; a grid world's (FrozenLake, FrozenLake8x8, CliffWalking, Taxi) also
+writes `<id>.board.png`, the reset's frame, which the page's anatomy draws the episode's path on (DR-131), and
+Blackjack records the page's own hand, seed 1,574,758, rather than its default seed (DR-128). A MuJoCo example's figure
+is its reset without noise from a free camera of known placement (Pusher's and Reacher's, which take no noise argument,
+the episode's own reset), with its joints projected through MuJoCo's camera geometry, and Reacher's 50-step episode is
+recorded at half its frame rate:
+
+```bash
+dotnet run --project examples/Acrobot -c Release -- --record docs/environments/classic_control/media
+dotnet run --project examples/CliffWalking -c Release -- --record docs/environments/toy_text/media
+dotnet run --project examples/Hopper -c Release -- --record docs/environments/mujoco/media
+```
+
+ffmpeg must be on PATH to record; every other mode runs without it. Each README lists its files.
 
 ## The numbers
 

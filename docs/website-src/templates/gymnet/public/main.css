@@ -115,6 +115,13 @@
   margin: 0;
 }
 
+/* The quick start's C# and Python tabs (DR-141): each panel keeps its install line and its code apart, as the grid above
+   did before the tabs. Only the shown panel: a display rule on a [hidden] panel would override hidden and show both. */
+.gn-code section[role="tabpanel"]:not([hidden]) {
+  display: grid;
+  gap: 0.6rem;
+}
+
 /* ------------------------------------------------------------------- the 8-bit "select your environment" screen --- */
 
 .gn-arcade {
@@ -244,6 +251,18 @@
   border-top: 8px solid transparent;
   border-bottom: 8px solid transparent;
   border-left: 12px solid #fcfcfc;
+}
+
+/* A locked cartridge (DR-143): a click keeps it on the screen while the pointer crosses the others, and its cursor
+   settles: the frame stops blinking and stays gold, and the arrow turns gold. A hover preview keeps blinking, so the
+   two read apart at a glance. */
+.gn-cart.gn-locked[aria-selected="true"] {
+  animation: none;
+  border-color: #f8b800;
+}
+
+.gn-cart.gn-locked[aria-selected="true"]::after {
+  border-left-color: #f8b800;
 }
 
 .gn-cart-art {
@@ -533,6 +552,53 @@ article .gn-env-banner ~ h2#quick-start {
   color: var(--bs-secondary-color);
 }
 
+/* A square frame (Pendulum's and Acrobot's 500x500) at its own size: at the 640 px the wide frames take it would
+   stand 640 px tall, most of a screen, for no more detail. The caption after it keeps its width. */
+.gn-figure.gn-figure-narrow,
+.gn-figure-narrow + .gn-figure-caption {
+  max-width: 500px;
+}
+
+/* A small pixel-art frame (FrozenLake's 256x256) at exactly twice its size, its pixels kept square instead of blurred:
+   at any other scale some pixels would come out wider than others. Its labels' SVG is laid out in the doubled
+   coordinates, so their text keeps its size on screen. */
+.gn-figure.gn-figure-pixel,
+.gn-figure-pixel + .gn-figure-caption {
+  max-width: 512px;
+}
+
+.gn-figure-pixel img {
+  image-rendering: pixelated;
+}
+
+/* A table drawn in 4-pixel art pixels (Blackjack's 384x376, every element placed on a multiple of 4) at 1.25 times its
+   size: each art pixel becomes exactly 5 screen pixels, so nearest-neighbour scaling keeps it crisp, where the 640 px
+   box would make some art pixels 6 wide and some 7. CarRacing's 96x96 observation takes the same box at five times
+   its size, each of its pixels 5 screen pixels too. */
+.gn-figure.gn-figure-art,
+.gn-figure-art + .gn-figure-caption {
+  max-width: 480px;
+}
+
+.gn-figure-art img {
+  image-rendering: pixelated;
+}
+
+/* A pixel-art frame a little narrower than the 640 px (Taxi's 536x456) at its own size: at 640 each of its pixels
+   would come out 1.19 wide, some one screen pixel and some two, and the walls and lettering would blur. */
+.gn-figure.gn-figure-medium,
+.gn-figure-medium + .gn-figure-caption {
+  max-width: 536px;
+}
+
+/* A frame wider than the 640 px the others take (CliffWalking's 768x256, a strip three times as wide as it is tall),
+   up to its own size: at 640 px its 64 px cells would shrink to 53 and its labels with them, while the strip stays
+   short enough to cost little height at full width. Where the article is narrower it shrinks to fit, as any figure. */
+.gn-figure.gn-figure-wide,
+.gn-figure-wide + .gn-figure-caption {
+  max-width: 768px;
+}
+
 /* Episode anatomy (DR-115): the episode's video and its live readout beside the chart main.js draws from the trace,
    at the chart's own width so its text stays 11 px. The chart is a screen, dark in both themes. */
 .gn-anatomy {
@@ -547,6 +613,13 @@ article .gn-env-banner ~ h2#quick-start {
   .gn-anatomy {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* A wide frame's anatomy (CliffWalking's 3:1 strip): the video above the chart, at the article's width, as narrow
+   screens show every anatomy. In the 300 px column the 768 px frame would come out 100 px tall, its walker a few
+   pixels high. */
+.gn-anatomy.gn-anatomy-wide {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .gn-anatomy video {

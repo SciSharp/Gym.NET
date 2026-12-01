@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Gym.Envs;
 using Gym.Envs.Registration;
+using Gym.Utils;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using NumSharp;
 
@@ -66,11 +67,20 @@ namespace Gym.Tests.Docs {
                 .ToDictionary(m => m.Groups[1].Value.Trim(), m => m.Groups[2].Value);
         }
 
-        /// <summary>The HTML-decoded text of every <c>&lt;code&gt;</c> span in a fragment, in order.</summary>
+        /// <summary>
+        ///     The HTML-decoded text of every <c>&lt;code&gt;</c> span in a fragment, in order, without the <c>&lt;wbr&gt;</c>
+        ///     break hints a page puts inside a long one.
+        /// </summary>
         /// <param name="html">The fragment.</param>
         /// <returns>The code texts.</returns>
+        /// <remarks>
+        ///     A long make call (<c>Gymnasium.Make("MountainCarContinuous-v0")</c>) has no break opportunity before its id's
+        ///     hyphen, so in the infobox's half-width column it pushed the table past the box; a <c>&lt;wbr&gt;</c> after
+        ///     the parenthesis lets it wrap there, and the text compared is the call without it.
+        /// </remarks>
         private static List<string> Codes(string html) =>
-            Regex.Matches(html, "<code>(.*?)</code>").Select(m => WebUtility.HtmlDecode(m.Groups[1].Value)).ToList();
+            Regex.Matches(html, "<code>(.*?)</code>")
+                .Select(m => WebUtility.HtmlDecode(Regex.Replace(m.Groups[1].Value, "<wbr\\s*/?>", ""))).ToList();
 
         /// <summary>
         ///     The facts table against the registry and the env: every id and its step limit, the thresholds, both spaces
@@ -85,9 +95,10 @@ namespace Gym.Tests.Docs {
                 string name = Path.GetFileName(path);
                 Dictionary<string, string> facts = Facts(page);
 
-                // Ids: "<code>CartPole-v1</code> 500 steps", one per id the page covers.
-                var ids = Regex.Matches(facts["Ids"], "<code>([A-Za-z0-9]+-v[0-9]+)</code>\\s*([0-9,]+) steps")
-                    .Select(m => (Id: m.Groups[1].Value, Steps: long.Parse(m.Groups[2].Value, NumberStyles.AllowThousands, CultureInfo.InvariantCulture)))
+                // Ids: "<code>CartPole-v1</code> 500 steps", one per id the page covers; an id registered without a
+                // TimeLimit (CliffWalking's, Blackjack's) says "no step limit".
+                var ids = Regex.Matches(facts["Ids"], "<code>([A-Za-z0-9]+-v[0-9]+)</code>\\s*(?:([0-9,]+) steps|no step limit)")
+                    .Select(m => (Id: m.Groups[1].Value, Steps: m.Groups[2].Success ? long.Parse(m.Groups[2].Value, NumberStyles.AllowThousands, CultureInfo.InvariantCulture) : (long?)null))
                     .ToList();
                 Assert.IsTrue(ids.Count > 0, $"{name}: the Ids row names no id");
                 foreach (var (id, steps) in ids)
@@ -95,19 +106,29 @@ namespace Gym.Tests.Docs {
                 string first = ids[0].Id;
                 EnvSpec spec = Gym.Gymnasium.Spec(first);
 
-                // Thresholds: "solved at 475 (v1), 195 (v0)" names each version's; "solved at 4,800" the first id's.
-                var byVersion = Regex.Matches(facts["Reward"], "([0-9][0-9,.]*) \\((v[0-9]+)\\)")
-                    .ToDictionary(m => m.Groups[2].Value, m => double.Parse(m.Groups[1].Value, NumberStyles.Number, CultureInfo.InvariantCulture));
-                if (byVersion.Count > 0) {
+                // Thresholds: "solved at 0.7 (FrozenLake-v1), 0.85 (FrozenLake8x8-v1)" names each id's, where two ids
+                // share a version; "solved at 475 (v1), 195 (v0)" each version's; "solved at 4,800" the first id's. A
+                // threshold may be negative (MountainCar's −110, Acrobot's −100), written with the typographic minus.
+                var byId = Regex.Matches(facts["Reward"], "([−-]?[0-9][0-9,.]*) \\(([A-Za-z0-9]+-v[0-9]+)\\)")
+                    .ToDictionary(m => m.Groups[2].Value, m => Number(m.Groups[1].Value));
+                var byVersion = Regex.Matches(facts["Reward"], "([−-]?[0-9][0-9,.]*) \\((v[0-9]+)\\)")
+                    .ToDictionary(m => m.Groups[2].Value, m => Number(m.Groups[1].Value));
+                if (byId.Count > 0) {
+                    foreach (var (id, _) in ids)
+                        Assert.AreEqual(byId.TryGetValue(id, out double stated) ? (double?)stated : null, Gym.Gymnasium.Spec(id).RewardThreshold, $"{name}: {id}'s threshold");
+                } else if (byVersion.Count > 0) {
                     foreach (var (id, _) in ids) {
                         string version = id[(id.LastIndexOf("-v", StringComparison.Ordinal) + 1)..];
                         if (byVersion.TryGetValue(version, out double threshold))
                             Assert.AreEqual(threshold, Gym.Gymnasium.Spec(id).RewardThreshold, $"{name}: {id}'s threshold");
                     }
                 } else {
-                    Match solved = Regex.Match(facts["Reward"], "solved at ([0-9][0-9,.]*)");
+                    Match solved = Regex.Match(facts["Reward"], "solved at ([−-]?[0-9][0-9,.]*)");
                     if (solved.Success)
-                        Assert.AreEqual(double.Parse(solved.Groups[1].Value, NumberStyles.Number, CultureInfo.InvariantCulture), spec.RewardThreshold, $"{name}: {first}'s threshold");
+                        Assert.AreEqual(Number(solved.Groups[1].Value), spec.RewardThreshold, $"{name}: {first}'s threshold");
+                    else
+                        // A registered threshold the page leaves out is a fact missing from the box, not a pass.
+                        Assert.IsNull(spec.RewardThreshold, $"{name}: {first} is registered with a threshold of {spec.RewardThreshold}, which the Reward row does not state");
                 }
 
                 using IEnv env = Gym.Gymnasium.Make(first);
@@ -171,8 +192,9 @@ namespace Gym.Tests.Docs {
                     string[] names = row.Groups[1].Value.Split("<br>");
                     string python = names[0].Trim().Trim('`'), csharp = names[1].Trim().Trim('`');
                     Assert.IsTrue(parameters.TryGetValue(csharp, out ParameterInfo? parameter), $"{name}: {envType.Name} has no parameter {csharp}");
+                    // The keyword make binds to the parameter: its [PyName], else the binding's own snake_case (PyKwargs).
                     if (python != "(Gym.NET)")
-                        Assert.AreEqual(SnakeCase(csharp), python, $"{name}: {csharp}'s Gymnasium keyword");
+                        Assert.AreEqual(parameter!.GetCustomAttribute<PyNameAttribute>()?.Name ?? SnakeCase(csharp), python, $"{name}: {csharp}'s Gymnasium keyword");
                     string stated = row.Groups[2].Value.Split("<br>").Last().Trim().Trim('`');
                     Assert.IsTrue(DefaultMatches(parameter!.DefaultValue, stated), $"{name}: {csharp}'s default is {parameter.DefaultValue ?? "null"}, the page says {stated}");
                 }
@@ -194,7 +216,17 @@ namespace Gym.Tests.Docs {
                 foreach (string file in media)
                     Assert.IsTrue(File.Exists(Path.Combine(folder, file)), $"{name}: {file} is missing");
 
-                string trace = media.Single(m => m.EndsWith(".episode.json", StringComparison.Ordinal));
+                // The infobox's episode is the first id's; a variant's section may play its own (FrozenLake8x8's), whose
+                // seed and steps the page must state too.
+                string firstId = Regex.Match(Facts(page)["Ids"], "<code>([A-Za-z0-9]+-v[0-9]+)</code>").Groups[1].Value;
+                var traces = media.Where(m => m.EndsWith(".episode.json", StringComparison.Ordinal)).ToList();
+                string trace = traces.Single(m => m == $"media/{firstId}.episode.json");
+                foreach (string other in traces.Where(m => m != trace)) {
+                    using JsonDocument variant = JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, other)));
+                    string claim = string.Create(CultureInfo.InvariantCulture,
+                        $"seed {variant.RootElement.GetProperty("seed").GetInt64()}, {variant.RootElement.GetProperty("steps").GetInt64():N0} steps");
+                    StringAssert.Contains(page, claim, $"{name}: {other}'s seed and steps are not stated");
+                }
                 using JsonDocument episode = JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, trace)));
                 Match caption = Regex.Match(page, "class=\"gn-infobox-caption\">(.*?)</p>", RegexOptions.Singleline);
                 Assert.IsTrue(caption.Success, $"{name}: no infobox caption");
@@ -258,24 +290,48 @@ namespace Gym.Tests.Docs {
             return regions;
         }
 
+        /// <summary>
+        ///     A number as a page writes it: thousands separated by commas, and a negative one with the typographic minus
+        ///     (U+2212) the pages use, or an ASCII hyphen.
+        /// </summary>
+        /// <param name="text">The number's text, such as <c>4,800</c> or <c>−110</c>.</param>
+        /// <returns>Its value.</returns>
+        /// <exception cref="FormatException">The text is not a number, which fails the test that read it.</exception>
+        private static double Number(string text) =>
+            double.Parse(text.Replace('−', '-'), NumberStyles.Number, CultureInfo.InvariantCulture);
+
         /// <summary>A text with every run of whitespace made one space, as HTML shows it.</summary>
         /// <param name="text">The text.</param>
         /// <returns>The collapsed text.</returns>
         private static string Collapse(string text) => Regex.Replace(text, "\\s+", " ");
 
-        /// <summary>A C# parameter name in Gymnasium's snake_case: <c>suttonBartoReward</c> becomes <c>sutton_barto_reward</c>.</summary>
+        /// <summary>
+        ///     A C# parameter name in Gymnasium's snake_case, by the rule <c>Make</c>'s kwargs bind with
+        ///     (<see cref="PyAttributes.SnakeCase"/>): <c>suttonBartoReward</c> becomes <c>sutton_barto_reward</c>, and a
+        ///     one-letter word keeps its own underscore, <c>healthyZRange</c> becoming <c>healthy_z_range</c>.
+        /// </summary>
         /// <param name="name">The camelCase name.</param>
         /// <returns>The snake_case name.</returns>
-        private static string SnakeCase(string name) => Regex.Replace(name, "(?<=[a-z0-9])([A-Z])", "_$1").ToLowerInvariant();
+        /// <remarks>
+        ///     The test once had its own pattern, an underscore before each capital that follows a lower-case letter or a
+        ///     digit, which made <c>healthyZRange</c> <c>healthy_zrange</c>: the binding's rule is the one a page must match.
+        /// </remarks>
+        private static string SnakeCase(string name) => PyAttributes.SnakeCase(name);
 
         /// <summary>Whether a parameter's default value is the one a page states in its Arguments table.</summary>
         /// <param name="value">The parameter's default.</param>
-        /// <param name="stated">The page's text: <c>null</c>, <c>true</c>, a number, or a quoted string.</param>
+        /// <param name="stated">
+        ///     The page's text: <c>null</c>, <c>true</c>, a number, a fraction of whole numbers (<c>1/3</c>, which the page
+        ///     writes for FrozenLake's <c>1.0 / 3.0</c> and compares as the same double division), or a quoted string.
+        /// </param>
         /// <returns>Whether they agree.</returns>
         private static bool DefaultMatches(object? value, string stated) => value switch {
             null => stated == "null",
             bool b => stated == (b ? "true" : "false"),
             string s => stated == $"\"{s}\"",
+            IConvertible number when Regex.Match(stated, "^([0-9]+)/([0-9]+)$") is { Success: true } fraction =>
+                Convert.ToDouble(number, CultureInfo.InvariantCulture)
+                == double.Parse(fraction.Groups[1].Value, CultureInfo.InvariantCulture) / double.Parse(fraction.Groups[2].Value, CultureInfo.InvariantCulture),
             IConvertible number => double.TryParse(stated, NumberStyles.Float, CultureInfo.InvariantCulture, out double d)
                 && Convert.ToDouble(number, CultureInfo.InvariantCulture) == d,
             _ => false,

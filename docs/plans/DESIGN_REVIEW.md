@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Reviewed on 2026-11-08 in ten rounds, on branch `journey1`: 36 designs, all decided. Four more rounds on 2026-11-10 settled the questions P6 and the per-env parity coverage raised: DR-37…DR-47. Round 15 on 2026-11-11, after P8, decided CarRacing's score glyphs (DR-48) and the packages' licence (DR-49), and the maintainer confirmed the ten [interpretations](#interpretations-to-confirm). Round 16, the same day, took the C# code review's first findings (DR-50…DR-54; DR-50's R1 was withdrawn before commit, its gain having been measured on Debug builds), and round 17 closed AOT (DR-55). Round 18 settled the 0.2 leftovers (DR-56) and the registry's namespace (DR-57), and round 19 the obsolete shims that keep 0.2 code compiling (DR-58). Rounds 20 to 25 (2026-11-11 and 2026-11-12) settled the showreel and MuJoCo (DR-59…DR-74). Rounds 26 to 29 on 2026-11-21 are the 1.0 architecture review and the questions implementing it raised (DR-75…DR-97); they also decided the code review's R7–R9 (DR-85), R12 (DR-92), R13 (DR-75) and R21 (DR-79). Round 30, the same day, made every frame byte perfect the goal: MuJoCo's family by family (DR-98, amending DR-67 and DR-71) and the viewers one screen pixel per frame pixel (DR-99). On 2026-11-22, round 31 lettered the showreel's scenes (DR-100); round 32 decided the docs site's "now playing" screen (DR-101) and round 33 the environment docs ([`ENV_DOCS_PLAN.md`](ENV_DOCS_PLAN.md), DR-102…DR-106), both on `master`; round 34 the showreel's shape, backdrop and expert agents (DR-107…DR-110). On 2026-11-23, round 35 designed the environment page whole, CartPole's and then HalfCheetah's, as the template of all 23 (DR-111…DR-116), on `master`. Pending: `DictInfoToList`'s result shape (deferred, with a direction), and the code review's R15, R19 and R23. [Coverage by phase](#coverage-by-phase) says which phases can start |
+| **Status** | Reviewed on 2026-11-08 in ten rounds, on branch `journey1`: 36 designs, all decided. Four more rounds on 2026-11-10 settled the questions P6 and the per-env parity coverage raised: DR-37…DR-47. Round 15 on 2026-11-11, after P8, decided CarRacing's score glyphs (DR-48) and the packages' licence (DR-49), and the maintainer confirmed the ten [interpretations](#interpretations-to-confirm). Round 16, the same day, took the C# code review's first findings (DR-50…DR-54; DR-50's R1 was withdrawn before commit, its gain having been measured on Debug builds), and round 17 closed AOT (DR-55). Round 18 settled the 0.2 leftovers (DR-56) and the registry's namespace (DR-57), and round 19 the obsolete shims that keep 0.2 code compiling (DR-58). Rounds 20 to 25 (2026-11-11 and 2026-11-12) settled the showreel and MuJoCo (DR-59…DR-74). Rounds 26 to 29 on 2026-11-21 are the 1.0 architecture review and the questions implementing it raised (DR-75…DR-97); they also decided the code review's R7–R9 (DR-85), R12 (DR-92), R13 (DR-75) and R21 (DR-79). Round 30, the same day, made every frame byte perfect the goal: MuJoCo's family by family (DR-98, amending DR-67 and DR-71) and the viewers one screen pixel per frame pixel (DR-99). On 2026-11-22, round 31 lettered the showreel's scenes (DR-100); round 32 decided the docs site's "now playing" screen (DR-101) and round 33 the environment docs ([`ENV_DOCS_PLAN.md`](ENV_DOCS_PLAN.md), DR-102…DR-106), both on `master`; round 34 the showreel's shape, backdrop and expert agents (DR-107…DR-110). On 2026-11-23, round 35 designed the environment page whole, CartPole's and then HalfCheetah's, as the template of all 23 (DR-111…DR-116), on `master`; rounds 36 and 37 (DR-117…DR-123, `Make`'s wrappers and the JAX tabular envs) are `journey1`'s, and round 38 (DR-124, DR-125), on `master`, gave MountainCarContinuous an example and confirmed toy text's figure. Round 39 (DR-128…DR-131, `master`) chose Blackjack's hand by a seed search, drew the grid worlds' anatomy on the board, left the notices as they are, and settled the ids: `journey1`'s round 38 (DR-124…DR-127, which reuses `master`'s two) is renumbered when it merges. `journey1`'s rounds 40 and 41 (DR-132…DR-137, the same day) computed phys2d CartPole's complex actions as Gymnasium's jit does and batched the JAX functional envs with `Jax.Vmap`. On 2026-11-24, round 42 (DR-138…DR-141, `master`, after `journey1`'s rounds 40 and 41 took DR-132…DR-137) made the sidebar remember its sections as NumSharp's does, opened the env families by default, wrote the samples in Gymnasium's shape with their types spelled out, and gave every C# sample its Python twin; round 43 (DR-142, DR-143) moved Episode anatomy above How it works and let a click lock the gallery's cartridge; `journey1`'s round 44 (DR-144…DR-147) cut the per-step allocations of CarRacing, BipedalWalker and Pendulum. On 2026-12-01, round 45 (DR-148, `master`) wrote the README's example on `Env<NDArray, NDArray>` instead of `IEnv`, amending DR-141; then `journey1` merged into `master` for 1.0.1, and its round 38 became round 46 (DR-149…DR-152: Gymnasium's 19 refusing ids and the JAX phys2d envs), DR-129's renumbering, which leaves DR-126 and DR-127 unused. Pending: `DictInfoToList`'s result shape (deferred, with a direction), and the code review's R15, R19 and R23. [Coverage by phase](#coverage-by-phase) says which phases can start |
 | **Rule** | A step of [`COMPLETION_PLAN.md`](COMPLETION_PLAN.md) starts only when every design it depends on is **Approved** here. A design that isn't listed is not approved: a new design question found while implementing goes through the same review before the step that needs it continues |
 | **How** | The maintainer reviewed the implementation design choices four at a time, before any phase from R0 to P9 started. Each answer is recorded with the options that were on the table and what it changes in the plans. Where a later round refined an earlier answer, both rows stay and the earlier one points to the later |
 | **Earlier decisions** | D1–D23 in [`GYMNASIUM_PORT_PLAN.md`](GYMNASIUM_PORT_PLAN.md) §20 and [`COMPLETION_PLAN.md`](COMPLETION_PLAN.md) §3 still stand unless a design here overrides them |
@@ -496,50 +496,33 @@ recommendations were taken.
 | DR-122 | JAX in the parity stack (Q2) | **"Pin JAX and Flax"**: jax 0.12.1, jaxlib 0.12.1 and flax 0.12.12 (`blackjack.py` imports `flax.struct`) join `tools/parity/requirements.txt` and the manifest (`jax.version`, `flax.version`), checked at start like `mujoco.version`. The venv grows by 519 MB and 55 packages (measured; flax brings orbax, tensorstore and google-cloud). The live cells run Gymnasium's own JAX envs and are gated here and on CI; a JAX re-pin that changes the PRNG fails them, as a NumPy re-pin that changed PCG64 would | Flax with `--no-deps` plus the six packages `flax.struct` imports (about 100 MB less, a second pip step in the setup scripts and CI); JAX cells optional (Inconclusive without JAX, CI included) | `tools/parity` (requirements, manifest), `tests/Gym.Tests.Parity` |
 | DR-123 | Inputs Gymnasium's JAX envs do not check (Q3) | **"All of it, errors included"**: jit's x32 conversion of the arguments (int64 to int32 and uint64 to uint32 wrapping, float64 to float32, complex128 to complex64; a .NET integer is a Python int, so beyond int32 it raises jit's `OverflowError`), JAX's weak-type promotion for every NumSharp dtype, XLA's select for `bool × x`, and the same exceptions with JAX's texts at the same moment (the key already split; the state already moved when `float(reward)` fails). Seeds take `PRNGKey`'s int64 path (`OverflowError: int too big to convert` from 2^63), and writes keep JAX's dropped out-of-range and wrapped negative indices. Only inputs C# cannot express differ: Python lists and tuples, strings, and the dtypes NumPy lacks (`Char`, `Decimal`), which JAX would refuse with a message holding a memory address | Valid actions exact, others refused (Gym.NET's own error, a documented deviation) | Gym.Environments (`Envs/Tabular`) |
 
-### Round 46: Gymnasium's whole registry, the refusing ids and the JAX phys2d envs (2026-11-23, written as `journey1`'s round 38)
+### Round 38: before the classic-control and toy-text pages (2026-11-23)
 
-Written on `journey1` as round 38, with DR-124…DR-127. `master`'s round 38 (`1f613ed`, 14:43: DR-124 and DR-125, the env
-pages' MountainCarContinuous example and toy text's figure) had taken those ids first, and in `master`'s round 39 the
-maintainer decided how (DR-129, "Renumber journey1's at the merge"): `master`'s keep their numbers, and these four, with
-every reference to them in `journey1`'s code, tests and docs, move above `master`'s highest id when `journey1` merges.
-At that merge (2026-12-01, for 1.0.1) `master`'s highest was DR-148, in round 45, so the round became 46 and its ids
-DR-149…DR-152. A renumbering to round 39, DR-126…DR-129 (`716324a`), made before that decision was known, was reverted
-for it.
-
-After round 37 the maintainer said "Continue", read as the rest of the list of ids Gymnasium registers and Gym.NET did
-not: the 19 that only raise `ImportError`, and the three JAX phys2d envs. Measured first, on JAX 0.12.1 (jaxlib built
-from XLA `97b8433b3ed82b78b742f751d2c7f510e5d78d25`) on the reference i9 (AVX2 and FMA, no AVX-512):
-
-- **The refusing ids.** Gymnasium registers 63 ids, 19 of them with callable entry points that only raise:
-  `_raise_mujoco_py_error` for the 17 MuJoCo v2 and v3 ids (*moved to the gymnasium-robotics project*) and
-  `_raise_shimmy_error` for `GymV21Environment-v0` and `GymV26Environment-v0`. `make("Ant-v3")` warns that the id is out
-  of date, then raises `ImportError`; Gym.NET answered `DeprecatedEnv` and `NameNotFound`.
-- **XLA's float32 `sin`/`cos` are its own**, not the C runtime's: `SinCosF32` in
-  `xla/codegen/intrinsic/cpp/custom_cpp_intrinsics.cc` (double arithmetic, a Cody-Waite reduction by pi/2, two
-  polynomials, Payne-Hanek from 2^28, one rounding to float). It differed from `ucrtbase`'s `sinf`/`cosf` on 514 of
-  550,014 inputs. A C# translation matched JAX on all 1,500,565 `cos` results and on every `sin` result but 805 subnormal
-  inputs, which XLA flushes: it runs with flush-to-zero and denormals-are-zero, eager and jitted.
-- **Jitted code fuses multiply-adds; eager single operations do not** (5,789 of 5,789 discriminating float32 triples).
-  XLA's optimized programs, dumped with `--xla_dump_to`, also fold each division by a constant into a multiplication by
-  its float32 reciprocal (`/ total_mass` becomes `* 0.909090877`) and integer powers into products. Reading each fused
-  site from the program by LLVM's rules and testing every alternative: CartPole's transition matched 60,000 of 60,000
-  single-env cases and 400,000 of 400,000 vmapped; Pendulum's transition, observation and reward 60,000 of 60,000 each;
-  both initial states (`jax.random.uniform`) 20,000 keys of 20,000.
-- **The vmapped CartPole step computes its last flat value in the loop's scalar remainder**, which fuses `thetaacc`'s
-  numerator the other way round. Over batch sizes 1 to 40, 63 to 65, 100, 127 to 129 and 1000: only env n-1's
-  `theta_dot`, none for batches of 9 to 15, and the whole step (the single env's program) for 1; no value matched
-  neither reading. Pendulum's vector step and reward show no position effect.
-- `make_vec` builds the registered vector entry point by default and passes the spec's `max_episode_steps`.
-
-One call put four questions, each option an HTML page. The maintainer took three recommendations and, for the refusing
-ids, the registrations without constants.
+E3 built CartPole's page and the template, and the maintainer answered "Lets continue". Two questions were left. The
+plan held MountainCarContinuous-v0's media open: it has a page of its own (DR-104) but no example, and every other
+page's media come from its example's `--record` (DR-112). DR-114 had read toy text's figure, which round 35 did not
+show, as the env's frame labelled. Both were asked in one call before E4, so that E5 does not stop either. Rounds 36
+and 37 are `journey1`'s (DR-117…DR-123, `fe6d361`, `c3c4f80`); this round takes the ids after theirs.
 
 | ID | Design | Approved | Options not taken | Applies to |
 |---|---|---|---|---|
-| DR-149 | The 19 refusing ids (Q1) | **"All 19, no constants"**: registered in Gymnasium's order, each entry point an `EnvCreator` named as Gymnasium's function (`_raise_mujoco_py_error`, `_raise_shimmy_error`), so `make` warns as Gymnasium's does (the out-of-date notice for the MuJoCo ids) and raises Gymnasium's `ImportError`, `spec` prints them as Gymnasium's does (the function's address aside), `to_json` refuses them with Gymnasium's text, and `pprint_registry` lists them under `None`, as Gymnasium's does. `Gymnasium.Envs` gets no constants for them: DR-88 now reads "one constant per id registered with an env class", and Pusher-v4, a class that refuses, keeps its constant | All 19 with constants (DR-88 as written); leave them out (Gym.NET's `DeprecatedEnv`/`NameNotFound` kept as a deviation) | Gym.Environments (`GymEnvironments`), Gym (`Gymnasium.Envs`, DR-88's rule) |
-| DR-150 | The phys2d envs' shape (Q2) | **"DR-121's shape, vector too"**: `CartPoleFunctional` and `PendulumFunctional` on `FuncEnv` with the public records `CartPoleParams` and `PendulumParams` (Gymnasium's fields and defaults, its `polemass_length = masspole + length = 0.6` included); `CartPoleJaxEnv` and `PendulumJaxEnv` inline `FunctionalJaxEnv`'s lines as DR-121's envs do; `CartPoleJaxVectorEnv` and `PendulumJaxVectorEnv` (`VectorEnv<NDArray, NDArray>`) inline `FunctionalJaxVectorEnv`'s: a key split per env, `NEXT_STEP` autoreset through `prev_done`, the time limit (200 by default, the spec's through `make_vec`), and Gymnasium's quirks kept. Namespace `Gym.Environments.Envs.Phys2d`; `JaxRandom` gains `uniform`'s bits; `FunctionalJaxVectorEnv` stays out of the API | The single envs only (`make_vec`'s default would then differ from Gymnasium's) | Gym.Environments (`Envs/Phys2d`, `GymEnvironments`), Gym (`Gymnasium.Envs`) |
-| DR-151 | Float math (Q3) | **"XLA's program, bit for bit"**: XLA's `SinCosF32` translated to C# (Apache-2.0, XLA's notice in the file and a THIRD-PARTY-NOTICES entry); `MathF.FusedMultiplyAdd` exactly where XLA's compiled program fuses, read from its optimized program per function and checked against JAX; XLA's folded constants; flush-to-zero and denormals-are-zero after every operation. Gym.NET's numbers do not depend on the machine; Gymnasium's equal them on x86-64 CPUs with FMA (without FMA XLA rounds every product). A JAX re-pin re-runs the measurements (on XLA's main branch `sin`/`cos` have already moved files) | Plain float32 (`MathF.Sin`/`Cos`, separate rounding; parity by tolerance, a documented deviation) | Gym.Environments (`Envs/Phys2d`), `tests/Gym.Tests.Parity` |
-| DR-152 | The vector CartPole's last value (Q4) | **"Reproduce the measured rule"**: `CartPoleJaxVectorEnv` computes env n-1's `theta_dot` with the scalar remainder's fusion (`fma(sin, 9.8, -cos * temp)`) and every other value with the vector body's (`fma(-cos, temp, sin * 9.8)`), except for batches of 9 to 15 (all vector) and of 1 (the single env's program). Sizes outside the measured list follow the rule by extrapolation. The vector cells are strict on CPUs like the reference (FMA and AVX2, no AVX-512) and Inconclusive elsewhere, as MuJoCo's frame cells are on other GPUs | One reading for every env (a documented deviation for env n-1's `theta_dot`) | Gym.Environments (`Envs/Phys2d`), `tests/Gym.Tests.Parity` |
+| DR-124 | MountainCarContinuous's media (amends DR-104's docs-only recipe) | **"A new example"**: `examples/MountainCarContinuous` (`MountainCarContinuousProgram.cs`) plays an energy-pumping controller with the continuous force. Like the other examples, it has `--render`, `--play` where the keys allow, and `--record`, so all 23 pages get their media the same way (DR-112). It is the 25th example, and the gallery still has no cartridge for it (DR-104) | DR-104's docs-only recipe in `tools/showreel/Episodes.cs`, written by the `gallery` command without a cartridge entry: no new example, but this page alone would take its media from the showreel | `examples/MountainCarContinuous`, `Gym.NET.sln`, `examples/README.md`, `docs/environments/classic_control` |
+| DR-125 | Toy text's How it works figure (confirms DR-114's reading) | **"The env's frame, labelled"**: the `rgb_array` frame Gym.NET renders, for example FrozenLake's 4x4 lake, with SVG labels on its cells. They mark the start, the holes and the goal, the cell indices the observation uses, and the slip directions. It is the same kind of figure as CartPole's and the 3D families' | The env's `ansi` text grid, annotated: closer to how the state is numbered, but not the picture the env shows, and Blackjack has no `ansi` mode | `docs/environments/toy_text`, the toy-text examples' `--record` |
+
+### Round 39: before the toy-text pages (2026-11-23)
+
+E4 finished classic control, and the maintainer answered "Continue, any questions use html questions tool". Four
+questions were asked in one call. Two concern E5: Blackjack's default hand is one step, two frames at 4 fps, and a
+time series of a grid world's row and column hardly shows where the agent went. Two were left from E4: the ids
+`journey1`'s round 38 reuses, and RLPy's notice. `journey1`'s round 38 took DR-124…DR-127 after `master`'s took DR-124 and
+DR-125, so this round takes the ids after both.
+
+| ID | Design | Approved | Options not taken | Applies to |
+|---|---|---|---|---|
+| DR-128 | Blackjack's episode (amends DR-112 for Blackjack) | **"Find a handcrafted seed of incredible few gameplay seconds or even emulate a interesting scenario"**: the page plays one hand of the example's basic strategy, chosen by searching Blackjack-v1's seeds 0 to 1,999,999 for the longest hand that wins on exactly 21. Seed 1,574,758 wins it: eight cards against the dealer's ace, a soft 17 turning hard on the way, the dealer standing on a soft 17. That makes 8 frames, 2 s at 4 fps: 7 steps, six hits and a stick (corrected in E5; the row first said 9 frames and 2.25 s, counting the eight cards instead of the steps). `examples/Blackjack --record` plays that seed; the example's default seed stays the showreel's 40. *Read as* (to confirm): "emulate" as choosing the seed that deals the scenario, since the env draws every card from its seeded generator and nothing in it is altered | The example's five default hands back to back (seeds 40-44); one hand from seed 40 (2 frames); a longer hand from seed 81 (4 frames) | `examples/Blackjack`, `docs/environments/toy_text` |
+| DR-129 | The round-38 ids both branches use | **"Renumber journey1's at the merge"**: `master`'s DR-124 and DR-125 (`1f613ed`, 14:43, first) stay. When `journey1` merges, its DR-124…DR-127 (`3024093`, 15:13) and every reference to them in its code, tests and docs move above `master`'s highest id | Renumbering `master`'s two to DR-128 and DR-129 now | `DESIGN_REVIEW.md` on both branches, the merge |
+| DR-130 | RLPy's notice for Acrobot | **"Leave as is"**: `THIRD-PARTY-NOTICES.md` keeps Gymnasium's MIT notice for every environment, and Acrobot's page names RLPy as the origin of Gymnasium's `acrobot.py`, with its BSD 3-Clause licence | A section with RLPy's notice, pinned to `rlpy/rlpy` `af25d20` | `THIRD-PARTY-NOTICES.md`, `docs/environments/classic_control/acrobot.md` |
+| DR-131 | Toy text's Episode anatomy (extends DR-115) | **"The path on the board"**: for the grid worlds (FrozenLake, CliffWalking, Taxi) the chart draws the episode's moves over the env's own first frame, a slip in orange, and a ring on the current cell follows the video; the step strips stay beside it. `main.js` gains a "board" band. Blackjack keeps the time series | The time series of the row and the column, with the strips | `main.js`, the toy-text pages |
 
 ### Round 40: complex actions in phys2d CartPole (2026-11-23)
 
@@ -616,6 +599,40 @@ params for every row and Gym.NET's own error texts.
 | DR-136 | vmap's errors (Q3) | **"Gym.NET's own texts"**: a batch vmap cannot map raises Gymnasium's exception type at the same call (`ValueError` for leading sizes that differ, a 0-d argument, no array at all), with a message of Gym.NET's; the parity cells compare the types. Each row's own errors (a `None` or dimensioned action, a 0-d or empty torque, a key that is no key) stay the single functions', JAX's types and, where the single functions copy them, its texts | "JAX's own texts", the recommendation: JAX's messages with its argument names and type strings (`float32[4,4]`) | Gym.Environments (`Envs/JaxVmap.cs`), `tests/Gym.Tests.Parity` |
 | DR-137 | A second vmap (Q4) | **"Twice where exact"**: a second `Jax.Vmap` batches over two leading axes wherever row by row is Gymnasium's, and raises `NotImplementedError`, naming the function, where XLA's two-level program places its values otherwise: CartPole's transition (measured above), and, measured while implementing, CartPole's `initial` with params and Pendulum's reward ([Consequences](#consequences-found-while-implementing)) | Refuse every second vmap; measure the nested rules and reproduce them; compute the flattened batch (a documented deviation) | Gym.Environments (`Envs/JaxVmap.cs`, `CartPoleFunctional`, `PendulumFunctional`), `tests/Gym.Tests`, `tests/Gym.Tests.Parity` |
 
+### Round 42: the sidebar, and the samples beside Gymnasium's (2026-11-24)
+
+With every env page live, the maintainer asked for four changes, and "Dont deploy or push yet as we are still working
+on this": "Have sidemenu work like K:/source/NumSharp sidemenu does when it comes to persisting the
+collapsed/uncollapsed state"; "have all environments in sidemenu default state to be open submenus (once persisted and
+if changed, remembered)"; "Have all examples `NDArray observation = env.Reset(seed: 42).Observation;` to actually
+destruct into two variables to match NumPy counterpart"; and "There are large piece of code not presenting a
+counterpart python vs C# with tabs". The first two and the direction of the last two are the maintainer's own; three
+HTML questions in one call settled what they left open: how a step reads once the reset is deconstructed (its `info`
+cannot be declared twice in C#), how a sample that released the reset with `using` keeps that release, and where the
+Python twins go. `journey1`'s rounds 40 and 41 took DR-132…DR-137, so this round takes the ids after them.
+
+| ID | Design | Approved | Options not taken | Applies to |
+|---|---|---|---|---|
+| DR-138 | The sidebar's state | **The maintainer's**: the sidebar remembers each section the reader opens or closes and restores it on the next page, for 48 hours that slide forward with every visit, with NumSharp's code (`installTocStatePersistence`, `SciSharp/NumSharp` `4deab504`; ported with Gym.NET's comments, its logic identical): a record per toc.json in `localStorage`, toc.yml's `expanded` as each section's default, the current page's own branch never collapsed by a remembered choice. The Environments sidebar's four families open by default (`expanded: true`) | — | `docs/website-src/templates/gymnet/public/main.js`, `docs/environments/toc.yml` |
+| DR-139 | Samples that read like Gymnasium's | **"Python's shape"**, with the maintainer's "no var, use the actual types in all examples unless its obvious which is not here. And if line long, \n before the =": a reset deconstructs into `(observation, info)` (`(NDArray observation, Info info) = env.Reset(seed: 42);`) and each step assigns back into the same names after disposing the observation it replaces (`(observation, double reward, bool terminated, bool truncated, info) = env.Step(action);`), as `observation, reward, terminated, truncated, info = env.step(action)` reads; every declaration names its type, except where the right-hand side already does (`new`, a cast); a declaration longer than 85 columns as shown (what a code block shows at 1280 px before it scrolls) breaks before its `=`. In the env pages' samples, the guides, the README, the landing page, `examples/` and the API's examples | Only Reset changes: each step keeps `var (next, ...)` and its hand-over, its info renamed | the samples, the guides, `examples/` |
+| DR-140 | A reset released with `using` | **"Dispose the result"**: C# has no `using var (a, b) = ...`, so where a sample released the reset with `using`, the result takes the `using` (`using ResetResult<NDArray> reset = env.Reset(seed: 0);`) and the next line deconstructs it (`(NDArray observation, Info info) = reset;`), which releases the info's arrays too (Taxi's action mask). A result whose observation the sample never reads is not deconstructed | Deconstruct on one line and dispose the observation at the end (the info's arrays dropped) | the samples, the guides |
+| DR-141 | Python counterparts | **All four places**: every C# sample with a Gymnasium counterpart has a Python (Gymnasium) tab beside it: the guides (Getting Started, Creating Custom Environments, Migrating's 1.0 samples), the env pages' Arguments sections, and the landing page's quick start (DocFX's own tab-group markup in the hero, which DocFX's script wires like any other group: the same look and keys, and `?tabs=python` in the URL, where DocFX keeps the choice, opens it on Python); the README, which GitHub shows without tabs, has the Python episode below the C# one, and its C# is written on `IEnv` (the maintainer's "In README use IEnv"). Shell commands, NumSharp.Build's package line, 0.2's code and `Gym.Legacy` have no counterpart and stay single blocks. Every Python twin is run against the pinned Gymnasium when written | — (each place was an option; all four taken) | the guides, the env pages, `docs/website-src/index.md`, `README.md` |
+
+### Round 43: the anatomy's place, and a gallery that stays put (2026-11-24)
+
+Still before any push, the maintainer asked: "In env pages, have Episode anatomy right above Hot it works", and "The
+"SELECT YOUR ENVIRONMENT" (everywhere, not just in docfx) needs to change on hover like it does now but if user select
+an envrionment (and can deselect by clicking again) then stop showing other environments on hover. this way i can
+select in middle of screen and bring my mouse out to the side menu or the NOW PLAYING without it accidentally touching."
+The gallery has one implementation (`includes/arcade.md` and `installArcade`), on the landing page and the Environments
+page alike. One HTML question, three working prototypes with the gallery's own styles and pixel font, settled how a
+locked cartridge looks.
+
+| ID | Design | Approved | Options not taken | Applies to |
+|---|---|---|---|---|
+| DR-142 | Episode anatomy's place (amends DR-113's order) | **The maintainer's**: on every env page, Episode anatomy comes right above How it works, after the Quick start and its "Play it, or watch the agent"; the section moves whole, and a sentence that pointed up at a section now below it links to it instead (Lunar Lander's "see the warning in How it works") | — | the 23 pages, `ENV_DOCS_PLAN.md` §2.3 |
+| DR-143 | The gallery's lock | **The maintainer's behaviour, and "The cursor settles"**: a hover previews a cartridge as before; a click locks it, and while it is locked hovering the others leaves NOW PLAYING alone; a click on the locked cartridge, or Esc, releases it; a click on another moves the lock; the arrow keys, Home and End carry it along. A locked cartridge's cursor settles: its frame stops blinking and stays gold, and its arrow turns gold. The links line ends with "click a cartridge to keep it", and "click it again or Esc to let go" while one is locked | A 1P tag on the cartridge's corner; the cartridge sinking into the shelf with a LOCKED tag on NOW PLAYING | `main.js`, `main.css`, `includes/arcade.md` (the landing page and the Environments page) |
+
 ### Round 44: per-step allocations of the top three (2026-11-24)
 
 On `journey1`, after round 41. Its questions were put as round 42 (DR-138…DR-141, `master`'s highest then being DR-131);
@@ -659,6 +676,62 @@ against the recommendation, the live canvas for `Surf`, "which clears on dispose
 | DR-145 | `CarRacingEnv.Surf` (Q2) | **"The live canvas"**, with the maintainer's "which clears on dispose": `Surf` is the env's kept 1000×800 surface itself, the same object for the env's life, `null` before the first render and after `Dispose`, which drops the canvas, the shrink targets and the score's cached text. A recorded deviation from Gymnasium, whose `env.surf` is a new surface per render: a held `Surf` changes at the next render, and drawing on it reaches nothing past that render's clear. Amends DR-50's "the flipped surface stays a new object per render". Pinned by `CarRacingTests.Surf_IsTheLiveCanvas_AndClearsOnDispose` | "Copy on first read", the recommendation: a 3.2 MB copy made by the first read after each render and returned until the next, which kept Gymnasium's semantics at a cost only when read | Gym.Environments (`CarRacingEnv`), `tests/Gym.Tests` |
 | DR-146 | Where the sampler's bytes are fixed (Q3) | **"Gym.NET fast path (done)"**: `Box.Sample` reads its bounds and masks in place, keeps its float64 scratch on the stack (up to 32 entries) or rented, skips a category with no entries (NumPy's empty draw consumes nothing; `NpRandom` is still read once per category, as Gymnasium reads `self.np_random`), draws the uniform category as `low + (high - low) * next_double()` from the bit generator under its lock (NumPy's and NumSharp's formula and stream), and writes a float32 or float64 sample straight into the new array. A range `uniform` refuses (infinite, NaN or with its sign bit set, possible only after writing into `Low` or `High`) still runs NumSharp's `uniform`, which raises its own error. 10,336 → 528 bytes a call; identical bits, generator state and errors on 24 kinds of box against the previous build | "Fix in NumSharp instead": only the bound, mask and scratch fixes in Gym.NET (about 5 KB a call) until a NumSharp release makes its array-bounds `uniform` cheaper; "Both" | Gym (`Spaces/Box.cs`), `tests/Gym.Tests` |
 | DR-147 | The published numbers (Q4) | **"Re-measure the table"**: the code review's protocol over all nine envs (Gym.NET's and Gymnasium's `benchmark_step` in interleaved rounds, medians; the bytes over a fixed count of steps), the README's Performance table and the code review's §4 updated with the new date, the 2026-11-11 measurement kept in §4; `master`'s env pages take the new rows at the merge. Where: on the worker machine, the maintainer's "commit now measure on worker machine" when the reference PC was busy with another project's benchmark (about 19 of its 32 threads), so the code went in first and the table follows in its own commit | "Bytes column only" (two dates in one table); "Code review only" | `README.md`, `docs/plans/CSHARP_CODE_REVIEW.md` |
+
+### Round 45: the README's example on its types (2026-12-01)
+
+On `master`, after round 43. `journey1`'s round 44 took DR-144…DR-147, so this round's id is above both branches'
+highest and the merge moves none. The maintainer, of the README's quick start that round 42 wrote on `IEnv` (DR-141's
+"In README use IEnv"): "Fix readme example to not use IEnv, I want types and not 'object'". The instruction is the
+design; no question was put.
+
+| ID | Design | Approved | Options not taken | Applies to |
+|---|---|---|---|---|
+| DR-148 | The README's example (amends DR-141's README clause) | **"Fix readme example to not use IEnv, I want types and not 'object'"**: the README's C# episode is written on `Env<NDArray, NDArray>`, from `Gymnasium.Make<NDArray, NDArray>("CartPole-v1")`, line for line Getting Started's first sample (DR-139's shape): the reset deconstructs into `(NDArray observation, Info info)`, the action is `using NDArray action = env.ActionSpace.Sample();`, the observation is released with `observation.Dispose()` instead of `as IDisposable`, and `using NumSharp;` joins the usings. The Python episode below it is unchanged, and so is the rest of DR-141. The samples that show `IEnv` on purpose stay: Getting Started's "Typed and untyped", Creating Custom Environments' register-make-check, and the examples' `--play` paths | — | `README.md` |
+
+### Round 46: Gymnasium's whole registry, the refusing ids and the JAX phys2d envs (2026-11-23, written as `journey1`'s round 38)
+
+Written on `journey1` as round 38, with DR-124…DR-127. `master`'s round 38 (`1f613ed`, 14:43: DR-124 and DR-125, the env
+pages' MountainCarContinuous example and toy text's figure) had taken those ids first, and in `master`'s round 39 the
+maintainer decided how (DR-129, "Renumber journey1's at the merge"): `master`'s keep their numbers, and these four, with
+every reference to them in `journey1`'s code, tests and docs, move above `master`'s highest id when `journey1` merges.
+At that merge (2026-12-01, for 1.0.1) `master`'s highest was DR-148, in round 45, so the round became 46 and its ids
+DR-149…DR-152. A renumbering to round 39, DR-126…DR-129 (`716324a`), made before that decision was known, was reverted
+for it.
+
+After round 37 the maintainer said "Continue", read as the rest of the list of ids Gymnasium registers and Gym.NET did
+not: the 19 that only raise `ImportError`, and the three JAX phys2d envs. Measured first, on JAX 0.12.1 (jaxlib built
+from XLA `97b8433b3ed82b78b742f751d2c7f510e5d78d25`) on the reference i9 (AVX2 and FMA, no AVX-512):
+
+- **The refusing ids.** Gymnasium registers 63 ids, 19 of them with callable entry points that only raise:
+  `_raise_mujoco_py_error` for the 17 MuJoCo v2 and v3 ids (*moved to the gymnasium-robotics project*) and
+  `_raise_shimmy_error` for `GymV21Environment-v0` and `GymV26Environment-v0`. `make("Ant-v3")` warns that the id is out
+  of date, then raises `ImportError`; Gym.NET answered `DeprecatedEnv` and `NameNotFound`.
+- **XLA's float32 `sin`/`cos` are its own**, not the C runtime's: `SinCosF32` in
+  `xla/codegen/intrinsic/cpp/custom_cpp_intrinsics.cc` (double arithmetic, a Cody-Waite reduction by pi/2, two
+  polynomials, Payne-Hanek from 2^28, one rounding to float). It differed from `ucrtbase`'s `sinf`/`cosf` on 514 of
+  550,014 inputs. A C# translation matched JAX on all 1,500,565 `cos` results and on every `sin` result but 805 subnormal
+  inputs, which XLA flushes: it runs with flush-to-zero and denormals-are-zero, eager and jitted.
+- **Jitted code fuses multiply-adds; eager single operations do not** (5,789 of 5,789 discriminating float32 triples).
+  XLA's optimized programs, dumped with `--xla_dump_to`, also fold each division by a constant into a multiplication by
+  its float32 reciprocal (`/ total_mass` becomes `* 0.909090877`) and integer powers into products. Reading each fused
+  site from the program by LLVM's rules and testing every alternative: CartPole's transition matched 60,000 of 60,000
+  single-env cases and 400,000 of 400,000 vmapped; Pendulum's transition, observation and reward 60,000 of 60,000 each;
+  both initial states (`jax.random.uniform`) 20,000 keys of 20,000.
+- **The vmapped CartPole step computes its last flat value in the loop's scalar remainder**, which fuses `thetaacc`'s
+  numerator the other way round. Over batch sizes 1 to 40, 63 to 65, 100, 127 to 129 and 1000: only env n-1's
+  `theta_dot`, none for batches of 9 to 15, and the whole step (the single env's program) for 1; no value matched
+  neither reading. Pendulum's vector step and reward show no position effect.
+- `make_vec` builds the registered vector entry point by default and passes the spec's `max_episode_steps`.
+
+One call put four questions, each option an HTML page. The maintainer took three recommendations and, for the refusing
+ids, the registrations without constants.
+
+| ID | Design | Approved | Options not taken | Applies to |
+|---|---|---|---|---|
+| DR-149 | The 19 refusing ids (Q1) | **"All 19, no constants"**: registered in Gymnasium's order, each entry point an `EnvCreator` named as Gymnasium's function (`_raise_mujoco_py_error`, `_raise_shimmy_error`), so `make` warns as Gymnasium's does (the out-of-date notice for the MuJoCo ids) and raises Gymnasium's `ImportError`, `spec` prints them as Gymnasium's does (the function's address aside), `to_json` refuses them with Gymnasium's text, and `pprint_registry` lists them under `None`, as Gymnasium's does. `Gymnasium.Envs` gets no constants for them: DR-88 now reads "one constant per id registered with an env class", and Pusher-v4, a class that refuses, keeps its constant | All 19 with constants (DR-88 as written); leave them out (Gym.NET's `DeprecatedEnv`/`NameNotFound` kept as a deviation) | Gym.Environments (`GymEnvironments`), Gym (`Gymnasium.Envs`, DR-88's rule) |
+| DR-150 | The phys2d envs' shape (Q2) | **"DR-121's shape, vector too"**: `CartPoleFunctional` and `PendulumFunctional` on `FuncEnv` with the public records `CartPoleParams` and `PendulumParams` (Gymnasium's fields and defaults, its `polemass_length = masspole + length = 0.6` included); `CartPoleJaxEnv` and `PendulumJaxEnv` inline `FunctionalJaxEnv`'s lines as DR-121's envs do; `CartPoleJaxVectorEnv` and `PendulumJaxVectorEnv` (`VectorEnv<NDArray, NDArray>`) inline `FunctionalJaxVectorEnv`'s: a key split per env, `NEXT_STEP` autoreset through `prev_done`, the time limit (200 by default, the spec's through `make_vec`), and Gymnasium's quirks kept. Namespace `Gym.Environments.Envs.Phys2d`; `JaxRandom` gains `uniform`'s bits; `FunctionalJaxVectorEnv` stays out of the API | The single envs only (`make_vec`'s default would then differ from Gymnasium's) | Gym.Environments (`Envs/Phys2d`, `GymEnvironments`), Gym (`Gymnasium.Envs`) |
+| DR-151 | Float math (Q3) | **"XLA's program, bit for bit"**: XLA's `SinCosF32` translated to C# (Apache-2.0, XLA's notice in the file and a THIRD-PARTY-NOTICES entry); `MathF.FusedMultiplyAdd` exactly where XLA's compiled program fuses, read from its optimized program per function and checked against JAX; XLA's folded constants; flush-to-zero and denormals-are-zero after every operation. Gym.NET's numbers do not depend on the machine; Gymnasium's equal them on x86-64 CPUs with FMA (without FMA XLA rounds every product). A JAX re-pin re-runs the measurements (on XLA's main branch `sin`/`cos` have already moved files) | Plain float32 (`MathF.Sin`/`Cos`, separate rounding; parity by tolerance, a documented deviation) | Gym.Environments (`Envs/Phys2d`), `tests/Gym.Tests.Parity` |
+| DR-152 | The vector CartPole's last value (Q4) | **"Reproduce the measured rule"**: `CartPoleJaxVectorEnv` computes env n-1's `theta_dot` with the scalar remainder's fusion (`fma(sin, 9.8, -cos * temp)`) and every other value with the vector body's (`fma(-cos, temp, sin * 9.8)`), except for batches of 9 to 15 (all vector) and of 1 (the single env's program). Sizes outside the measured list follow the rule by extrapolation. The vector cells are strict on CPUs like the reference (FMA and AVX2, no AVX-512) and Inconclusive elsewhere, as MuJoCo's frame cells are on other GPUs | One reading for every env (a documented deviation for env n-1's `theta_dot`) | Gym.Environments (`Envs/Phys2d`), `tests/Gym.Tests.Parity` |
 
 ---
 
@@ -1036,6 +1109,58 @@ Effects of approved designs that only showed up in code. None changes a design; 
   them: NumPy aligns the bounds in columns. It caught each of three planted errors, one at a time: a step limit, the
   quick start's range and an argument's default. All seven Python twins ran against Gymnasium 1.4.0 (a venv with the
   parity stack's pins).
+- **DR-112, DR-114 and DR-124, classic control's other pages** (E4, 2026-11-23). Acrobot, Mountain Car, Mountain
+  Car Continuous and Pendulum follow CartPole's template, and each example gained `--record`; MountainCarContinuous is
+  the new example DR-124 asked for, the 25th. Every figure equals Gymnasium's own frame of the same moment, 0 differing
+  pixels. What the four pages found:
+  - Gymnasium's MountainCar renderer scales by `600 / (0.6 - (-1.2))`, and 0.6 + 1.2 is 1.7999999999999998 in float64:
+    with `600 / 1.8` instead, `int()` puts the continuous flag in column 549, not 550. The examples' figure code uses
+    the renderer's own expression.
+  - The facts test read only positive thresholds, so MountainCar's −110 and Acrobot's −100 would have passed unchecked.
+    It now reads the typographic minus, and a registered threshold the Reward row leaves out fails.
+  - `Gymnasium.Make("MountainCarContinuous-v0")` has no break opportunity before its id's hyphen and pushed the
+    half-width infobox's table past the article. A `<wbr>` after `Make(` lets it wrap, and the facts test compares the
+    call without it. The longer ids of E6 and E7 will need the same.
+  - The 500x500 frames (Pendulum, Acrobot) keep their own size (`.gn-figure-narrow`) instead of the wide frames' 640 px.
+  - MountainCarContinuous's controller pushes left from rest, away from the flag: over seeds 0-99 it reaches the flag in
+    75 to 86 steps, mean return 92.03, above the registry's 90. Pushing right from rest, as MountainCar's rule does,
+    averages 89.37; at half force the rule averages 96.10, since the cost is the force's square.
+  - The Arguments sections' make calls are compiled regions on every page, CartPole's included.
+  - Gymnasium's `acrobot.py` carries RLPy's notice (Copyright 2013, RLPy, BSD 3-Clause), which `THIRD-PARTY-NOTICES.md`
+    does not list beside Gymnasium's MIT notice. The page names it; the notices file is the maintainer's to amend.
+- **DR-125, DR-128 and DR-131, toy text's pages** (E5, 2026-11-23). Blackjack, Cliff Walking, Frozen Lake (with its
+  8x8 section) and Taxi follow the template, and their five examples gained `--record`. Every figure and board equals
+  Gymnasium's own frame of the same moment, 0 differing pixels. What the four pages found:
+  - The board band (DR-131) first followed the video's `currentTime`, which runs up to a frame ahead of the picture on
+    screen: at toy text's 4 fps that put the ring a whole cell ahead of the sprite. The cursor, the ring and the readout
+    now follow `requestVideoFrameCallback`'s presented frame. A headless check matched, in every presented frame, the
+    sprite's cell found from its pixels against the trace's cell and the ring's: 0 mismatches on all four boards.
+  - The frames are pixel art, and a non-integer scale blurs it, so each page shows its frame at a scale that keeps the
+    art pixels whole: Frozen Lake's 256 px at 2x (`.gn-figure-pixel`), Cliff Walking's 768x256 strip up to its own size
+    (`.gn-figure-wide`, its anatomy's video above the chart with `.gn-anatomy-wide`), Taxi's 536x456 at its own size
+    (`.gn-figure-medium`), Blackjack's 384x376 table, drawn in 4-pixel art pixels, at 1.25x (`.gn-figure-art`).
+  - Taxi-v4's registered threshold, 8 ("optimum = 8.46" in Gymnasium's registration), is above what any policy
+    averages: over the 300 starting states the reset draws, the shortest deliveries average a return of 7.93
+    (793/100), and only 163 starts can return 8 or more. The page says so in its infobox and a warning; the facts test
+    still checks the registered 8.
+  - DR-128's hand is 7 steps, so 8 frames and 2 s, not the 9 frames and 2.25 s the row first said; the row is corrected.
+  - Cliff Walking's Q-learning sample draws its exploration from NumSharp's `np.random.default_rng(0)`, which is
+    NumPy's generator bit for bit, so the C# and the Python twin learn the same table: both print −30.19, and the test
+    pins the whole run (its 500 returns sum to −27,360). Example 6.6 states epsilon 0.1 and no discount; the step size of
+    0.5 is not the example's (the book's 0.5 is the windy gridworld's), and the page says so. SARSA, in the prose, learns
+    paths that climb to the top row (17 steps from 76 of 100 seeds), and its online returns (−26.0 against Q-learning's
+    −49.9) are the book's figure's.
+  - CliffWalkingSlippery-v1's value-iteration plan never falls: it aims so that no slide can reach the cliff (left into
+    the edge at the start), and averages 65 steps over 1,000 seeds, where the solid cliff's plan falls 34 times an
+    episode on slippery ground.
+  - The facts test learned four things: "no step limit" for ids registered without a `TimeLimit` (Cliff Walking's,
+    Blackjack's), thresholds stated per id (Frozen Lake's two lakes), defaults written as fractions (`1/3`), and a
+    section's own trace (FrozenLake8x8's), whose seed and steps the page must state.
+  - Taxi's action mask is the step result's own array, released with it, so the masked random sample draws the next
+    action while that step is alive. Blackjack's observation is a tuple of arrays the result owns, which
+    `BlackjackObservation` shares: its samples read the numbers out before the result goes. Blackjack's samples file
+    enables nullable annotations below the quick start's four lines, for `object?[]`.
+  - Gymnasium's Cliff Walking docstring names the info key `p`; the env sends `prob`, as the page says.
 - **DR-121…DR-123, the tabular JAX envs** (2026-11-23). Both envs pass every live cell against Gymnasium on JAX 0.12.1;
   where the code had to choose, it chose as follows:
   - `make` builds Gymnasium's stack: `OrderEnforcing` over the env, no step limit, no passive checker. Both envs render
@@ -1138,3 +1263,63 @@ Effects of approved designs that only showed up in code. None changes a design; 
     batched, as a failing Python `transform` leaves them.
   - Complex CartPole batches go through the same batched transition, each cart's sign read as the single transition
     reads it (DR-132), with DR-152's rule: round 40's note on complex batches stands.
+- **DR-112 and DR-114, Box2D's pages** (E6, 2026-11-24). Bipedal Walker (with its hardcore section), Car Racing and
+  Lunar Lander (with its continuous section) follow the template, and their four examples gained `--record`. Every
+  figure equals Gymnasium's own frame after replaying the trace's actions in Gymnasium, one render a step (0 differing
+  pixels, and the replay's return equals the trace's bit for bit). What the three pages found:
+  - A render changes Box2D's envs: Lunar Lander's ages the exhaust particles (and destroys spent ones), Bipedal Walker's
+    moves its lidar sweep on. A figure rendered a second time changes that frame and every later one, so the recorders
+    take the figure from `RecordVideo.RecordedFrames`, the frame the video already holds.
+  - The legs' (Lunar Lander) and feet's (Bipedal Walker) contact flags are one boolean each, set by `BeginContact` and
+    cleared by any `EndContact`, over a ground of separate edges: a leg crossing a joint clears its flag while it
+    stands. Replayed with pybox2d's contact lists, Bipedal Walker's leg 2 reads 0 after 209 of the 923 steps its foot
+    touches the ground. Both pages warn, and their charts call the strips flags.
+  - Gymnasium's walking gait never reads the lidar, and seed 0, the showreel's, is one of its few full courses: over
+    seeds 0-99 it reaches the end 4 times and falls 91 times (mean 48.8), and on the hardcore course it gets no further
+    than 33 units. The example's README said the gait timed its steps by the lidar; corrected.
+  - Bipedal Walker's hardcore section plays the TQC expert's episode with its own figure, a frame with a staircase, a
+    stump and a pit, which the figure's script tells apart by their sizes (the env keeps no kinds). The expert hops: in
+    486 of its 968 steps neither foot is on the ground.
+  - Gymnasium's CarRacing docstring lists the change of 1.0.0, finishing the lap as a termination, under v2; that
+    change registered CarRacing-v3. The page's version history follows the registry's history instead (v1 February
+    2022, v2 July 2022, v3 Gymnasium 1.0.0).
+  - Car Racing's page shows the observation beside the labelled frame: the 96x96 picture at five times its size, in
+    `.gn-figure-art`'s 480 px.
+  - The anatomy readout showed "−0°" for a level hull: `toFixed` keeps a small negative value's sign. `formatReadout`
+    drops it when every digit is a zero.
+  - A float32 action makes Gymnasium's reward an `np.float32` (NEP 50), and a Python float plus it stays float32; the
+    replay checker sums `float(reward)`, as Gym.NET's double rewards do.
+- **DR-112 and DR-114, MuJoCo's pages** (E7, 2026-11-24). All eleven families follow the template, each with its v4
+  section, and the eleven examples gained `--record`. Every trace replays in Gymnasium on MuJoCo 4.0.0 to the
+  recording's return bit for bit. The figures are Gym.NET's own drawing of MuJoCo's renderer (DR-98), so each page
+  states its figure's measured difference from Gymnasium's frame of the same state, from none of 364,800 pixels
+  (InvertedDoublePendulum) to 45,452 of 456,000 (Humanoid, nearly all by a level or two), and its badge follows
+  MUJOCO_ASSESSMENT 18.3's frame cells. What the eleven pages found:
+  - Gymnasium 1.4's default camera does not follow a body: with no camera named the renderer keeps a free camera and
+    writes the env's `default_camera_config` into it, `trackbodyid` included, which MuJoCo reads only for a tracking
+    camera. Moving Hopper's root 1.5 m changes 9,344 pixels of the default view. Hopper's and Walker2d's pages (Hopper's
+    live) had said the camera tracked the thigh; corrected, and Gym.NET's renderer does the same as Gymnasium's.
+  - A figure projects the joints through `mjv_updateCamera`'s free-camera geometry; where the model turns a body at the
+    reset pose (Humanoid's `lwaist` and `pelvis`, 0.23 degrees each), body-plus-offset is within a millimetre, and the
+    checker compares the points with MuJoCo's own `xanchor` (within 0.3 px on every page). Points that are no joint
+    (Pusher's fingertip, puck and goal; the rail ends) are body origins plus the recorded offset.
+  - Pusher and Reacher take no `reset_noise_scale`, so their figures are the episode's own reset; Pusher's reset gives
+    the puck's first draw to the y slide, not x as its docstring's order suggests; Pusher's observed "fingertip" is the
+    wrist's centre, 0.1 m behind the gripper's tips, and its goal sits 0.048 m below the puck, so the distance term
+    never reaches 0.
+  - Reacher's 50-step episode would last one second at its 50 fps: its video is recorded at 25 fps (`RecordVideo`'s
+    `fps`), and the trace says 25, keeping the chart's cursor on the picture.
+  - HumanoidStandup's `uph_cost_weight` is stored and read nowhere, in Gymnasium as in Gym.NET (2.0 leaves the rewards
+    unchanged); InvertedDoublePendulum's model leans gravity 1e-5 m/s^2 toward +x, which topples the noiseless upright
+    poles at step 53 (with it set to 0 they stand all 1,000 steps); Humanoid's expert straightens its right knee past
+    its -2 degree stop on 169 steps (MuJoCo's soft limits); random torques end Ant's episodes by throwing the torso
+    above its healthy band in 9 of seeds 0-9, not by a fall.
+  - The parity tables named a "noise" keyword variant the live tests do not run for Hopper, Walker2d, Swimmer and Ant;
+    each table now names the variants `MujocoLiveParityTests.KeywordVariants` lists.
+  - The software frame times were re-measured (`frametime.cs`, twelve runs with the machine 64-100% busy): HalfCheetah
+    about 0.2 s, Hopper 0.5, Walker2d 0.2, Swimmer 0.55, Ant 0.25, Humanoid and HumanoidStandup 0.6, Pusher 0.2,
+    Reacher 0.05, the pendulums 0.02 and 0.03. The earlier pages' 0.1 and 0.3 s are corrected, with the "times slower
+    than real time" they implied.
+  - The generator of the uniform examples' `--record` (`e7/gen-record.py`, scratch) gained options for these cases:
+    the figure without the noise argument, the video's frame rate, and the doc patches of the examples that also offer
+    `--play`.

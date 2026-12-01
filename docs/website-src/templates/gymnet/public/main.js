@@ -1,16 +1,19 @@
 // Gym.NET DocFX template customization (https://dotnet.github.io/docfx/docs/template.html).
 //
-// The modern template imports this module's default export through its options() hook. It adds four behaviours:
+// The modern template imports this module's default export through its options() hook. It adds five behaviours:
 //   1. pixel text: every <canvas class="gn-pixel" data-text="..."> is drawn in the showreel's 5x7 font (the gallery's
 //      lettering and the env pages' banners);
 //   2. the 8-bit "select your environment" gallery (on the landing page and the Environments page, one shared include,
 //      website-src/includes/arcade.md), filled from images/envs/envs.json, which the showreel tool (tools/showreel)
 //      writes together with the looping clips (the cartridges' 8-bit WebPs and the "now playing" screen's full-size
-//      MP4s), with each cartridge's game manual (DR-102);
+//      MP4s), with each cartridge's game manual (DR-102); a hover previews a cartridge, a click locks it (DR-143);
 //   3. links docfx could not resolve (repository files outside the site, such as CLAUDE.md or LICENSE) are pointed at
 //      GitHub, so pages copied from docs/ keep working links on the site;
 //   4. the env pages' episode anatomy (DR-115): a chart of the recorded episode, drawn from its step trace, with a
-//      cursor and a readout that follow the playing video.
+//      cursor and a readout that follow the playing video;
+//   5. the sidebar remembers which sections the reader opened or closed and restores them on the next page, for 48
+//      hours that slide forward with every visit (DR-138), the same code as NumSharp's site, so the SciSharp sites on
+//      scisharp.github.io behave alike; toc.yml's `expanded` sets a section's state until the reader changes it.
 
 /**
  * The classic 5x7 dot-matrix font for ASCII 32-95, five column bytes per glyph, bit 0 the top row. The same table as
@@ -227,8 +230,11 @@ async function writtenPages(root) {
  * "now playing" panel with the chosen env's family, its full-size loop, a HUD with the showreel episode's seed, steps
  * and return, its game manual (DR-102: HOW TO PLAY in game words, READ THE MANUAL opening the env's page, links to its
  * example, Gymnasium's page and the API). It runs in attract mode (the cursor moves on by itself every few seconds)
- * until the reader hovers, clicks or uses the arrow keys; Enter opens the selected env's page. Does nothing on pages
- * without the gallery, or when the manifest cannot be fetched.
+ * until the reader hovers, clicks or uses the arrow keys; Enter opens the selected env's page. Hovering a cartridge
+ * shows it; a click locks it (DR-143): while locked, hovering the others leaves NOW PLAYING alone, so a reader can pick a
+ * cartridge mid-shelf and cross the rest to the panel or the sidebar. A click on the locked cartridge, or Esc, releases
+ * it; a click on another moves the lock; the arrow keys, Home and End carry it along. Does nothing on pages without the
+ * gallery, or when the manifest cannot be fetched.
  * @returns {Promise<void>} Settles when the gallery is built (or skipped).
  */
 async function installArcade() {
@@ -265,6 +271,8 @@ async function installArcade() {
   const linksLine = arcade.querySelector('.gn-links')
   const links = linksLine.querySelectorAll('a[data-link]')
   const enterHint = arcade.querySelector('.gn-enter')
+  // The lock's hint at the end of the links line (DR-143); an include older than the lock has none.
+  const lockHint = arcade.querySelector('.gn-lock-hint')
 
   /**
    * The address READ THE MANUAL opens for an env: its page (with the variant's section) when the site has that page,
@@ -301,13 +309,56 @@ async function installArcade() {
     // The text painted now; fitLabels compares against it, so a label that fits is not painted twice.
     name.dataset.label = env.id
     button.append(art, name)
-    button.addEventListener('click', () => select(i, true))
-    button.addEventListener('mouseenter', () => select(i, true))
+    button.addEventListener('click', () => toggleLock(i))
+    // A hover only previews: while a cartridge is locked, the pointer crossing the others changes nothing (DR-143).
+    // On a touch screen a tap fires this before its click, so a tap on an unlocked shelf previews, then locks.
+    button.addEventListener('mouseenter', () => {
+      if (locked < 0) {
+        select(i, true)
+      }
+    })
     carts.appendChild(button)
     return button
   })
 
   let current = -1
+
+  /**
+   * The cartridge the reader locked with a click (DR-143), or -1 while none is: a locked cartridge stays on NOW PLAYING
+   * whatever the pointer crosses, until a click on it or Esc releases it.
+   * @type {number}
+   */
+  let locked = -1
+
+  /**
+   * A click on a cartridge: it locks that env on the screen (showing it first, which ends attract mode as any reader
+   * choice does), moves the lock there from another cartridge, or, on the locked cartridge itself, releases the lock.
+   * @param {number} i The clicked cartridge's index in the manifest.
+   * @returns {void}
+   */
+  function toggleLock(i) {
+    if (locked === i) {
+      setLock(-1)
+      return
+    }
+    select(i, true)
+    setLock(i)
+  }
+
+  /**
+   * Sets the lock and its marks: the locked cartridge's settled cursor (`.gn-locked`: its frame stops blinking and
+   * stays gold, its arrow turns gold, main.css) and the hint at the end of the links line, which says how to lock, or
+   * how to let go.
+   * @param {number} i The env to lock (always the selected one), or -1 to release the lock.
+   * @returns {void}
+   */
+  function setLock(i) {
+    locked = i
+    buttons.forEach((b, n) => b.classList.toggle('gn-locked', n === i))
+    if (lockHint) {
+      lockHint.textContent = i < 0 ? ' · click a cartridge to keep it' : ' · click it again or Esc to let go'
+    }
+  }
 
   /**
    * Repaints each cartridge's label for the width its cartridge now has (cartLabel), and the NOW PLAYING label for the
@@ -464,8 +515,16 @@ async function installArcade() {
   }
 
   // Arrow keys move the cursor through the grid while focus is inside the gallery; Home and End jump to the ends;
-  // Enter opens the selected env's page.
+  // Enter opens the selected env's page; Esc releases a lock.
   arcade.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      // Only a lock to release takes the key; otherwise Esc stays the page's (a dialog's, the search box's).
+      if (locked >= 0) {
+        e.preventDefault()
+        setLock(-1)
+      }
+      return
+    }
     if (e.key === 'Enter') {
       // A focused link (the example, Gymnasium's page, the API, READ THE MANUAL itself) follows its own address.
       if (e.target instanceof Element && e.target.closest('a')) {
@@ -493,6 +552,10 @@ async function installArcade() {
     }
     e.preventDefault()
     select(next, true)
+    // A key is as deliberate as a click: a lock moves along with the cursor instead of being left behind.
+    if (locked >= 0) {
+      setLock(next)
+    }
     buttons[next].focus()
   })
 
@@ -511,6 +574,12 @@ async function installArcade() {
 const SVG_NS = 'http://www.w3.org/2000/svg'
 
 /**
+ * How many anatomy boards this page has drawn: each board's arrowhead markers take ids from it, since a page can hold
+ * two boards (FrozenLake's 4x4 and its 8x8 section) whose markers would otherwise collide. @type {number}
+ */
+let boardCount = 0
+
+/**
  * Creates an SVG element with attributes and appends it to a parent.
  * @param {string} tag The element name.
  * @param {Record<string, string | number>} attrs Its attributes.
@@ -527,13 +596,17 @@ function svgElement(tag, attrs, parent) {
 }
 
 /**
- * Formats a number for the anatomy readout: fixed digits, a true minus sign, and the units the spec names.
+ * Formats a number for the anatomy readout: fixed digits, a true minus sign, and the units the spec names. A small
+ * negative value that rounds to zero shows as 0, not −0: toFixed keeps the sign (−0.3 at 0 digits is "-0"), which the
+ * walker's and the lander's angle readouts showed while their hulls stood level.
  * @param {number} value The value.
  * @param {number} digits Digits after the point.
  * @returns {string} The text.
  */
 function formatReadout(value, digits) {
-  return value.toFixed(digits).replace('-', '−')
+  const text = value.toFixed(digits)
+  // "-0", "-0.0", "-0.00": every digit a zero, so the sign carries no information.
+  return (/^-0(\.0*)?$/.test(text) ? text.slice(1) : text).replace('-', '−')
 }
 
 /**
@@ -543,7 +616,11 @@ function formatReadout(value, digits) {
  * carries its chart's description as JSON in a `script.gn-anatomy-spec`:
  * `bands`, stacked top to bottom, each either lines (`series` of trace columns, a `range`, `ticks`,
  * an optional `scale` such as radians to degrees) or a `strip` of one discrete column's values as coloured
- * ticks; and `readout`, the fields shown under the video.
+ * ticks, or for a grid world (DR-131) one `board`: the env's frame (`image`, its pixel `size`, the top-left
+ * `origin` and the `cell` size of its grid) with the episode's moves drawn between the cells two trace columns
+ * name (`row`, `col`), each coloured by a discrete column (`path`: a slip in orange), and a ring on the cell the
+ * video shows; and `readout`, the fields shown under the video. The board is drawn as its own picture above
+ * the time bands, so the steps' cursor never crosses it.
  * The chart is drawn at the width it is shown and drawn again when that changes, so its 11 px text stays 11 px.
  * The trace's frame convention: video frame `f` shows the state after `f` steps, which is row `f`'s
  * observation (the one acted on at step `f`), or the trace's `final` state after the last step; the return
@@ -596,16 +673,85 @@ async function installAnatomy() {
     const padRight = 10
     let cursor = null
     let x = () => 0
+    // The board (DR-131) is drawn apart from the bands that run along the steps; a page has one board at most.
+    const boardBand = spec.bands.find((band) => band.board)
+    const timeBands = spec.bands.filter((band) => !band.board)
+    const boardId = boardBand ? boardCount++ : -1
+    // The frame on screen, -1 before the first one: the board's ring goes back to it when a resize redraws the board.
+    let shown = -1
+    /** Puts the board's ring on the cell of frame f; replaced by each drawing of the board. @type {(f: number) => void} */
+    let placeRing = () => {}
+    /**
+     * Draws the board at the chart's width: the frame scaled to the band's height (or narrower, to fit), every move
+     * of the episode as an arrow from its cell to the next one's (a move that stays in place has no arrow; its strip
+     * still shows it), each spread a little from the others so repeated passes stay visible, and the ring.
+     * @param {number} width The chart's width in CSS pixels.
+     * @returns {void}
+     */
+    const drawBoard = (width) => {
+      const board = boardBand.board
+      const [imageWidth, imageHeight] = board.size
+      let drawnHeight = boardBand.height ?? 220
+      let drawnWidth = (drawnHeight * imageWidth) / imageHeight
+      if (drawnWidth > width - 8) {
+        drawnWidth = width - 8
+        drawnHeight = (drawnWidth * imageHeight) / imageWidth
+      }
+      const scale = drawnWidth / imageWidth
+      const left = (width - drawnWidth) / 2
+      const svg = svgElement('svg', { viewBox: `0 0 ${width} ${drawnHeight + 8}`, width, height: drawnHeight + 8, role: 'img', 'aria-label': board.name ?? 'The episode on the board' }, chartBox)
+      svgElement('image', { href: new URL(board.image, window.location.href).href, x: left.toFixed(1), y: 4, width: drawnWidth.toFixed(1), height: drawnHeight.toFixed(1), preserveAspectRatio: 'none' }, svg)
+      /** The centre of the cell frame f shows, in the board's drawn pixels. @param {number} f The frame. @returns {number[]} x and y. */
+      const centre = (f) => [
+        left + (board.origin[0] + (valueAt(board.col, f) + 0.5) * board.cell[0]) * scale,
+        4 + (board.origin[1] + (valueAt(board.row, f) + 0.5) * board.cell[1]) * scale
+      ]
+      // One arrowhead per colour the path uses, each filled like its line.
+      const defs = svgElement('defs', {}, svg)
+      const markers = {}
+      Object.entries(board.path.colors).forEach(([value, colour], n) => {
+        const id = `gn-board-${boardId}-${n}`
+        const marker = svgElement('marker', { id, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 4, markerHeight: 4, orient: 'auto' }, defs)
+        svgElement('path', { d: 'M0,0 L10,5 L0,10 z', fill: colour }, marker)
+        markers[value] = id
+      })
+      const spread = Math.max(1.5, 2.5 * scale)
+      for (let i = 0; i < steps; i++) {
+        const [ax, ay] = centre(i)
+        const [bx, by] = centre(i + 1)
+        if (Math.abs(ax - bx) + Math.abs(ay - by) < 0.5) {
+          continue
+        }
+        const offset = ((i % 5) - 2) * spread
+        const value = String(trace.rows[i][column[board.path.column]])
+        svgElement('line', { x1: (ax + offset).toFixed(1), y1: (ay + offset).toFixed(1), x2: (bx + offset).toFixed(1), y2: (by + offset).toFixed(1), stroke: board.path.colors[value] ?? '#adb5bd', 'stroke-width': 3, 'stroke-opacity': 0.8, 'marker-end': markers[value] ? `url(#${markers[value]})` : '' }, svg)
+      }
+      // The ring: a white circle under a magenta one, readable on ice, on the dark holes and on the taxi's road.
+      const radius = Math.max(6, 0.32 * Math.min(board.cell[0], board.cell[1]) * scale)
+      const halo = svgElement('circle', { r: radius.toFixed(1), fill: 'none', stroke: '#fff', 'stroke-width': 3.5 }, svg)
+      const ring = svgElement('circle', { r: radius.toFixed(1), fill: 'none', stroke: '#c2189b', 'stroke-width': 1.8 }, svg)
+      placeRing = (f) => {
+        const [cx, cy] = centre(f)
+        for (const circle of [halo, ring]) {
+          circle.setAttribute('cx', cx.toFixed(1))
+          circle.setAttribute('cy', cy.toFixed(1))
+        }
+      }
+      placeRing(Math.max(0, shown))
+    }
     /** Draws the chart at the box's current width; the cursor is redrawn by the frame loop. @returns {void} */
     const draw = () => {
       const width = Math.max(240, Math.round(chartBox.clientWidth))
       chartBox.replaceChildren()
-      const heights = spec.bands.map((band) => (band.strip ? 16 : band.height ?? 110))
-      const height = heights.reduce((a, b) => a + b, 0) + (spec.bands.length - 1) * 14 + 32
+      if (boardBand) {
+        drawBoard(width)
+      }
+      const heights = timeBands.map((band) => (band.strip ? 16 : band.height ?? 110))
+      const height = heights.reduce((a, b) => a + b, 0) + (timeBands.length - 1) * 14 + 32
       const svg = svgElement('svg', { viewBox: `0 0 ${width} ${height}`, width, height, 'font-family': 'system-ui, sans-serif', 'font-size': 11, fill: '#adb5bd', role: 'img', 'aria-label': spec.label ?? 'The episode, step by step' }, chartBox)
       x = (step) => padLeft + (step / steps) * (width - padLeft - padRight)
       let top = 8
-      spec.bands.forEach((band, b) => {
+      timeBands.forEach((band, b) => {
         const h = heights[b]
         if (band.strip) {
           // One tick per step, coloured by the step's value of the column (an action: which way the push went).
@@ -644,7 +790,7 @@ async function installAnatomy() {
     }
 
     if (legend) {
-      legend.replaceChildren(...spec.bands.flatMap((band) => (band.strip ? [band.strip] : band.series)).map((item) => {
+      legend.replaceChildren(...spec.bands.flatMap((band) => (band.board ? [{ name: band.board.name, colors: band.board.path.colors }] : band.strip ? [band.strip] : band.series)).map((item) => {
         const entry = document.createElement('span')
         const swatch = document.createElement('i')
         // A strip's swatch shows its colours side by side; a line's, its colour.
@@ -657,15 +803,25 @@ async function installAnatomy() {
     // Redrawn at the new width; the frame loop below moves the new cursor on its next frame.
     new ResizeObserver(() => draw()).observe(chartBox)
 
-    let shown = -1
-    /** Moves the cursor and the readout to the video's current frame, once per animation frame. @returns {void} */
-    const follow = () => {
-      const f = Math.min(steps, Math.max(0, Math.floor(video.currentTime * trace.fps)))
+    /**
+     * The step a video time shows: frame f is stamped f / fps, and a hair of slack keeps a timestamp a rounding error
+     * below its frame's from reading as the frame before.
+     * @param {number} seconds The time in the video.
+     * @returns {number} The frame, 0 to steps.
+     */
+    const frameAt = (seconds) => Math.min(steps, Math.max(0, Math.floor(seconds * trace.fps + 1e-6)))
+    /**
+     * Moves the cursor, the board's ring and the readout to frame f, when it is not the one they show already.
+     * @param {number} f The frame on screen.
+     * @returns {void}
+     */
+    const show = (f) => {
       if (f !== shown && cursor) {
         shown = f
         const at = Math.min(f, steps - 1)
         cursor.setAttribute('x1', x(at).toFixed(1))
         cursor.setAttribute('x2', x(at).toFixed(1))
+        placeRing(f)
         if (readout) {
           readout.replaceChildren(...spec.readout.flatMap((field, n) => {
             const label = document.createTextNode(`${n ? ' · ' : ''}${field.label} `)
@@ -683,9 +839,24 @@ async function installAnatomy() {
           }))
         }
       }
+    }
+    if ('requestVideoFrameCallback' in video) {
+      // The presented frame's own timestamp: currentTime runs ahead of the picture by up to a frame, which at the toy
+      // texts' 4 fps put the ring a cell ahead of the elf.
+      const onFrame = (now, metadata) => {
+        show(frameAt(metadata.mediaTime))
+        video.requestVideoFrameCallback(onFrame)
+      }
+      video.requestVideoFrameCallback(onFrame)
+      show(frameAt(video.currentTime))
+    } else {
+      /** Follows currentTime once per animation frame, where the callback does not exist. @returns {void} */
+      const follow = () => {
+        show(frameAt(video.currentTime))
+        window.requestAnimationFrame(follow)
+      }
       window.requestAnimationFrame(follow)
     }
-    window.requestAnimationFrame(follow)
   }
 }
 
@@ -712,6 +883,355 @@ function rewriteRepoLinks() {
   }
 }
 
+/**
+ * How long a remembered sidebar layout survives with no visits, in milliseconds (48 hours). Every read and write of
+ * the record re-stamps it from "now", so the window slides: the state expires only after 48 hours of inactivity.
+ * @type {number}
+ */
+const TOC_STATE_TTL_MS = 48 * 60 * 60 * 1000
+
+/**
+ * Storage-format version. Bump it to discard every reader's saved sidebar state at once when the record's shape
+ * changes (a record of another version is dropped as if expired), so an old record is never misread as the new shape.
+ * @type {number}
+ */
+const TOC_STATE_SCHEMA = 1
+
+/**
+ * Separator joining ancestor labels into a node key. U+203A (›) occurs in no sidebar title; a title that contained it
+ * could map two distinct nodes onto one key (a cosmetic glitch, not a failure).
+ * @type {string}
+ */
+const TOC_KEY_SEP = '›'
+
+/**
+ * Remembers the sidebar's expanded and collapsed sections in `localStorage` for a sliding 48-hour window, and
+ * restores them on the next page (DR-138). The code is NumSharp's site's, so the SciSharp sites behave alike.
+ *
+ * Why it is not a one-liner: the modern template keeps each node's expanded flag in a private closure and re-renders
+ * the whole `#toc` on every toggle (lit-html), so setting the `.expanded` class on restore would be wiped by the next
+ * toggle. Instead it drives docfx's own model, clicking the toggle of each node whose remembered state differs from
+ * what docfx rendered.
+ *
+ * Defaults: a section's `expanded` in toc.yml (the Environments sidebar's four families open, DR-138) holds until the
+ * reader toggles that section; only toggled sections are stored. The current page's own branch is never collapsed by
+ * a remembered choice, so the reader always sees where they are.
+ *
+ * Safe to call before `#toc` is filled (docfx fills it after fetching toc.json): a MutationObserver waits for the
+ * first expander. Does nothing without a `#toc` or without a usable `localStorage` (private mode, file://).
+ *
+ * Reference: <https://github.com/SciSharp/NumSharp/blob/4deab50400eda8f853c076a6dd09fdf167cd3512/docs/website-src/templates/numsharp/public/main.js>
+ * (NumSharp's `installTocStatePersistence`).
+ * @returns {void}
+ */
+function installTocStatePersistence() {
+  // Reading localStorage can itself throw (site data blocked), so probe it and bail rather than break the page.
+  let store
+  try {
+    store = window.localStorage
+  } catch {
+    return
+  }
+  if (!store) {
+    return
+  }
+
+  const toc = document.getElementById('toc')
+  if (!toc) {
+    return
+  }
+
+  // The record is scoped to this page's toc.json: each sidebar (Docs, Environments, API) keeps its own state, and
+  // localStorage is per origin, not per path, so NumSharp's, OptunaSharp's and Gym.NET's sites, all on
+  // scisharp.github.io, would otherwise share (and overwrite) one record.
+  const tocRelMeta = document.querySelector('meta[name="docfx:tocrel"]')
+  const tocRel = tocRelMeta ? tocRelMeta.content || '' : ''
+  let scope
+  try {
+    scope = new URL(tocRel, window.location.href).href
+  } catch {
+    scope = tocRel
+  }
+  const storageKey = 'docfx:tocExpanded:' + scope
+
+  // docfx overwrites toc.yml's `expanded` when it opens the active branch, so the defaults are read from toc.json
+  // itself: a section that links to the current page then honours its configured default too.
+  const defaultsReady = fetch(scope.replace(/\.html(?=$|[?#])/i, '.json'))
+    .then(response => response.ok ? response.json() : null)
+    .then(data => {
+      const defaults = Object.create(null)
+      function visit(items, ancestors = []) {
+        for (const item of items || []) {
+          const path = [...ancestors, item.name]
+          if (typeof item.expanded === 'boolean') {
+            defaults[path.join(TOC_KEY_SEP)] = item.expanded
+          }
+          visit(item.items, path)
+        }
+      }
+      visit(data?.items)
+      return defaults
+    })
+    .catch(() => Object.create(null))
+  let defaultStates = Object.create(null)
+
+  /**
+   * Reads the remembered states, dropping an expired, malformed or other-version record (each read as "nothing
+   * remembered").
+   * @returns {{[nodeKey: string]: boolean}} node key to expanded flag; empty when nothing valid is stored.
+   */
+  function loadNodes() {
+    const nodes = Object.create(null)
+    let raw
+    try {
+      raw = store.getItem(storageKey)
+    } catch {
+      return nodes
+    }
+    if (!raw) {
+      return nodes
+    }
+    let data
+    try {
+      data = JSON.parse(raw)
+    } catch {
+      // A corrupt record cannot be repaired; drop it so it cannot keep failing.
+      removeRecord()
+      return nodes
+    }
+    const expired = !data ||
+      data.v !== TOC_STATE_SCHEMA ||
+      !Number.isFinite(data.expiresAt) ||
+      data.expiresAt <= Date.now()
+    if (expired) {
+      removeRecord()
+      return nodes
+    }
+    if (data.nodes && typeof data.nodes === 'object' && !Array.isArray(data.nodes)) {
+      for (const [key, value] of Object.entries(data.nodes)) {
+        if (typeof value === 'boolean') nodes[key] = value
+      }
+    }
+    return nodes
+  }
+
+  /**
+   * Stores the states and re-stamps the 48-hour expiry from now, which is what slides the window forward on every
+   * visit and toggle.
+   * @param {{[nodeKey: string]: boolean}} nodeStates node key to expanded flag.
+   * @returns {void}
+   */
+  function saveNodes(nodeStates) {
+    const record = { v: TOC_STATE_SCHEMA, expiresAt: Date.now() + TOC_STATE_TTL_MS, nodes: nodeStates }
+    try {
+      store.setItem(storageKey, JSON.stringify(record))
+    } catch {
+      // A full or unavailable store is not fatal: the sidebar still works, it just forgets this time.
+    }
+  }
+
+  /**
+   * Deletes this sidebar's record, when it is expired or corrupt.
+   * @returns {void}
+   */
+  function removeRecord() {
+    try {
+      store.removeItem(storageKey)
+    } catch {
+      // Nothing to do, and it must not break the page.
+    }
+  }
+
+  /** The remembered states, refreshed before the restore and before each recorded toggle. */
+  let nodeStates = loadNodes()
+  if (Object.keys(nodeStates).length > 0) saveNodes(nodeStates)
+
+  /**
+   * The label of an `<li>`'s own node: its direct `<a>`, or the `name-only` span of a group without a link; never the
+   * empty `.expand-stub` nor the nested `<ul>`. The `<wbr>` breaks docfx inserts carry no text.
+   * @param {Element} li the sidebar's list item.
+   * @returns {string} the node's own label, trimmed; empty when it has none.
+   */
+  function labelOf(li) {
+    const anchor = li.querySelector(':scope > a')
+    if (anchor) {
+      return anchor.textContent.trim()
+    }
+    const nameSpan = li.querySelector(':scope > span.name-only')
+    return nameSpan ? nameSpan.textContent.trim() : ''
+  }
+
+  /**
+   * A node's identity: the chain of its ancestors' labels down to it. It survives docfx's re-render on every toggle
+   * (the elements are new, their titles are not) and is the same on every page sharing the toc.json, which is what
+   * lets a choice made on one page be restored on the next.
+   * @param {Element} li the list item to identify.
+   * @returns {string} the labels from the root down, joined by {@link TOC_KEY_SEP}.
+   */
+  function keyOf(li) {
+    const parts = []
+    for (let cur = li; cur && cur !== toc; cur = cur.parentElement) {
+      if (cur.tagName === 'LI') {
+        parts.unshift(labelOf(cur))
+      }
+    }
+    return parts.join(TOC_KEY_SEP)
+  }
+
+  /**
+   * True while the restore clicks, so the click listener records only the reader's own toggles.
+   * @type {boolean}
+   */
+  let applyingRestore = false
+
+  /**
+   * Finds a section whose rendered state differs from what it should be. A remembered choice wins; otherwise only a
+   * section that links to the current page itself takes its toc.yml default here (docfx already renders the other
+   * defaults, and forces the current page's branch open). A remembered collapse is never applied to an ancestor of
+   * the current page, so the page stays visible in the sidebar.
+   * @returns {Element|null} the `<li>` to toggle, or null when the sidebar already matches.
+   */
+  function findMismatchedExpander() {
+    const expanders = toc.querySelectorAll('li.expander')
+    for (const li of expanders) {
+      const key = keyOf(li)
+      const anchor = li.querySelector(':scope > a')
+      const url = anchor && anchor.getAttribute('href') !== '#'
+        ? new URL(anchor.href, window.location.href)
+        : null
+      // docfx's equivalence for index pages and extensionless URLs.
+      const normalize = path => path.replace(/\/index\.html$/gi, '/')
+        .replace(/\.html$/gi, '').replace(/\/$/g, '').toLowerCase()
+      const isCurrentPage = url && url.origin === window.location.origin &&
+        normalize(url.pathname) === normalize(window.location.pathname)
+      const remembered = Object.hasOwn(nodeStates, key)
+      if (!remembered && (!isCurrentPage || !Object.hasOwn(defaultStates, key))) {
+        continue
+      }
+      const wanted = remembered ? nodeStates[key] : defaultStates[key]
+      // Only a true ancestor of the current page has to stay open to show it.
+      if (wanted === false && li.classList.contains('active') && !isCurrentPage) {
+        continue
+      }
+      const isExpanded = li.classList.contains('expanded')
+      if (isExpanded !== wanted) {
+        return li
+      }
+    }
+    return null
+  }
+
+  /**
+   * Brings the rendered sidebar to the remembered states by clicking each mismatched section's `.expand-stub`. Each
+   * click re-renders synchronously and replaces the elements, so every pass queries again; a toggle changes no other
+   * node's state, so each pass fixes one node, and the budget only guards against a pathological tree.
+   * @returns {void}
+   */
+  function restore() {
+    applyingRestore = true
+    try {
+      const budget = toc.querySelectorAll('li.expander').length * 2 + 8
+      for (let pass = 0; pass < budget; pass++) {
+        const li = findMismatchedExpander()
+        if (!li) {
+          break
+        }
+        const stub = li.querySelector(':scope > .expand-stub')
+        if (!stub) {
+          // No handle to drive docfx's model with: stop rather than spin.
+          break
+        }
+        stub.click()
+      }
+    } finally {
+      applyingRestore = false
+    }
+  }
+
+  // The toggled node's identity is taken in the capture phase, before docfx replaces the clicked element; its new
+  // state is read in the bubble phase, after docfx's own handler has re-rendered (a microtask queued in the capture
+  // phase can run before that handler for real input).
+  const toggles = new WeakMap()
+  toc.addEventListener('click', event => {
+    // The restore's clicks are untrusted, and so is any other synthetic click: neither is the reader's choice.
+    if (applyingRestore || !event.isTrusted) {
+      return
+    }
+    const target = event.target
+    if (!(target instanceof Element)) {
+      return
+    }
+    // A toggle is the caret or a group's own href='#' link; a link to a page navigates and is not recorded.
+    const onStub = target.closest('.expand-stub')
+    const anchor = target.closest('a')
+    const onGroupToggle = anchor && anchor.getAttribute('href') === '#'
+    if (!onStub && !onGroupToggle) {
+      return
+    }
+    const li = target.closest('li.expander')
+    if (!li) {
+      return
+    }
+    toggles.set(event, keyOf(li))
+  }, true)
+
+  toc.addEventListener('click', event => {
+    if (!toggles.has(event)) return
+    const key = toggles.get(event)
+    toggles.delete(event)
+    for (const current of toc.querySelectorAll('li.expander')) {
+      if (keyOf(current) !== key) continue
+      // Merged into the latest record: another open tab may have changed another section since this page loaded.
+      nodeStates = loadNodes()
+      nodeStates[key] = current.classList.contains('expanded')
+      saveNodes(nodeStates)
+      break
+    }
+  })
+
+  /**
+   * True once this page load has restored, so the observer's later firings (and the restore's own mutations) do not
+   * run it again.
+   * @type {boolean}
+   */
+  let booted = false
+
+  /**
+   * Restores once the unfiltered sidebar has rendered. docfx keeps its title filter across reloads, and a filtered
+   * sidebar hides branches that cannot be reconciled until the filter is cleared.
+   * @returns {Promise<void>} settles when the restore has run, or at once when the sidebar is not ready.
+   */
+  async function boot() {
+    if (booted) {
+      return
+    }
+    const filter = toc.querySelector('input')
+    if (filter && filter.value.trim()) return
+    if (!toc.querySelector('li.expander')) {
+      // Not filled yet: wait for the next mutation.
+      return
+    }
+    booted = true
+    // Stop observing before restoring, so the restore's own mutations do not call back.
+    observer.disconnect()
+    defaultStates = await defaultsReady
+    // The reader may have started filtering while the defaults loaded.
+    if (filter && filter.value.trim()) {
+      booted = false
+      observer.observe(toc, { childList: true, subtree: true })
+      return
+    }
+    // Another tab may have changed the layout while a restored filter postponed this.
+    nodeStates = loadNodes()
+    restore()
+  }
+
+  // #toc fills after toc.json loads, so wait for its first expander; and try now, in case it is already there.
+  const observer = new MutationObserver(boot)
+  observer.observe(toc, { childList: true, subtree: true })
+  boot()
+}
+
 export default {
   iconLinks: [
     {
@@ -731,5 +1251,6 @@ export default {
     installArcade()
     installAnatomy()
     rewriteRepoLinks()
+    installTocStatePersistence()
   }
 }

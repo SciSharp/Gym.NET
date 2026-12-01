@@ -62,19 +62,19 @@ seeding, spaces, rendering, wrappers and vector envs.
 One still for each of the 24 visually distinct environments of the showreel; every still opens its example project. All 44
 ids are listed in [What is in 1.0](#what-is-in-10).
 
-| [**CartPole**][CartPole] | [**MountainCar**][MountainCar] | [**Pendulum**][Pendulum] | [**Acrobot**][Acrobot] |
-|:---:|:---:|:---:|:---:|
 | [![CartPole][CartPole-img]][CartPole] | [![MountainCar][MountainCar-img]][MountainCar] | [![Pendulum][Pendulum-img]][Pendulum] | [![Acrobot][Acrobot-img]][Acrobot] |
-| [**LunarLander**][LunarLander] | [**BipedalWalker**][BipedalWalker] | [**BipedalWalkerHardcore**][BipedalWalkerHardcore] | [**CarRacing**][CarRacing] |
+|:---:|:---:|:---:|:---:|
+| [**CartPole**][CartPole] | [**MountainCar**][MountainCar] | [**Pendulum**][Pendulum] | [**Acrobot**][Acrobot] |
 | [![LunarLander][LunarLander-img]][LunarLander] | [![BipedalWalker][BipedalWalker-img]][BipedalWalker] | [![BipedalWalkerHardcore][BipedalWalkerHardcore-img]][BipedalWalkerHardcore] | [![CarRacing][CarRacing-img]][CarRacing] |
-| [**FrozenLake**][FrozenLake] | [**FrozenLake8x8**][FrozenLake8x8] | [**CliffWalking**][CliffWalking] | [**Taxi**][Taxi] |
+| [**LunarLander**][LunarLander] | [**BipedalWalker**][BipedalWalker] | [**BipedalWalkerHardcore**][BipedalWalkerHardcore] | [**CarRacing**][CarRacing] |
 | [![FrozenLake][FrozenLake-img]][FrozenLake] | [![FrozenLake8x8][FrozenLake8x8-img]][FrozenLake8x8] | [![CliffWalking][CliffWalking-img]][CliffWalking] | [![Taxi][Taxi-img]][Taxi] |
-| [**Blackjack**][Blackjack] | [**Ant**][Ant] | [**HalfCheetah**][HalfCheetah] | [**Hopper**][Hopper] |
+| [**FrozenLake**][FrozenLake] | [**FrozenLake8x8**][FrozenLake8x8] | [**CliffWalking**][CliffWalking] | [**Taxi**][Taxi] |
 | [![Blackjack][Blackjack-img]][Blackjack] | [![Ant][Ant-img]][Ant] | [![HalfCheetah][HalfCheetah-img]][HalfCheetah] | [![Hopper][Hopper-img]][Hopper] |
-| [**Humanoid**][Humanoid] | [**HumanoidStandup**][HumanoidStandup] | [**InvertedDoublePendulum**][InvertedDoublePendulum] | [**InvertedPendulum**][InvertedPendulum] |
+| [**Blackjack**][Blackjack] | [**Ant**][Ant] | [**HalfCheetah**][HalfCheetah] | [**Hopper**][Hopper] |
 | [![Humanoid][Humanoid-img]][Humanoid] | [![HumanoidStandup][HumanoidStandup-img]][HumanoidStandup] | [![InvertedDoublePendulum][InvertedDoublePendulum-img]][InvertedDoublePendulum] | [![InvertedPendulum][InvertedPendulum-img]][InvertedPendulum] |
-| [**Pusher**][Pusher] | [**Reacher**][Reacher] | [**Swimmer**][Swimmer] | [**Walker2d**][Walker2d] |
+| [**Humanoid**][Humanoid] | [**HumanoidStandup**][HumanoidStandup] | [**InvertedDoublePendulum**][InvertedDoublePendulum] | [**InvertedPendulum**][InvertedPendulum] |
 | [![Pusher][Pusher-img]][Pusher] | [![Reacher][Reacher-img]][Reacher] | [![Swimmer][Swimmer-img]][Swimmer] | [![Walker2d][Walker2d-img]][Walker2d] |
+| [**Pusher**][Pusher] | [**Reacher**][Reacher] | [**Swimmer**][Swimmer] | [**Walker2d**][Walker2d] |
 
 [CartPole]: https://github.com/SciSharp/Gym.NET/tree/master/examples/CartPole
 [MountainCar]: https://github.com/SciSharp/Gym.NET/tree/master/examples/MountainCar
@@ -180,13 +180,13 @@ using NumSharp;
 // make builds the registered env inside Gymnasium's wrappers: TimeLimit(500), OrderEnforcing, PassiveEnvChecker.
 using Env<NDArray, NDArray> env = Gymnasium.Make<NDArray, NDArray>("CartPole-v1");
 env.ActionSpace.Seed(42);
-NDArray observation = env.Reset(seed: 42).Observation;
+(NDArray observation, Info info) = env.Reset(seed: 42);
 double episodeReturn = 0;
 while (true) {
     using NDArray action = env.ActionSpace.Sample();   // 0 (push left) or 1 (push right)
-    var (next, reward, terminated, truncated, info) = env.Step(action);
     observation.Dispose();                            // the arrays an env returns belong to the caller
-    observation = next;
+    (observation, double reward, bool terminated, bool truncated, info)
+        = env.Step(action);
     episodeReturn += reward;
     if (terminated || truncated)
         break;
@@ -194,6 +194,26 @@ while (true) {
 
 observation.Dispose();
 Console.WriteLine($"Episode return: {episodeReturn}");
+```
+
+The same episode in Gymnasium:
+
+```python
+import gymnasium as gym
+
+# make builds the registered env inside its wrappers: TimeLimit(500), OrderEnforcing, PassiveEnvChecker.
+env = gym.make("CartPole-v1")
+env.action_space.seed(42)
+observation, info = env.reset(seed=42)
+episode_return = 0.0
+while True:
+    action = env.action_space.sample()   # 0 (push left) or 1 (push right)
+    observation, reward, terminated, truncated, info = env.step(action)
+    episode_return += reward
+    if terminated or truncated:
+        break
+
+print(f"Episode return: {episode_return}")
 ```
 
 `Reset(seed)` returns `(observation, info)`. `Step(action)` returns `(observation, reward, terminated, truncated, info)`:

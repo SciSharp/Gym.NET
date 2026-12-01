@@ -47,7 +47,7 @@ same float32 observations, rewards, flags, warnings and errors, and the same pix
 
 # [C#](#tab/csharp)
 
-[!code-csharp[](../../../tests/Gym.Tests/Docs/EnvPageSamples/CartPoleSamples.cs?range=1-4,34-39&dedent=12)]
+[!code-csharp[](../../../tests/Gym.Tests/Docs/EnvPageSamples/CartPoleSamples.cs?range=1-4,36-43&dedent=12)]
 
 # [Python (Gymnasium)](#tab/python)
 
@@ -74,6 +74,19 @@ dotnet run --project examples/CartPole -c Release -- --play
 # the agent in the video plays it in a window
 dotnet run --project examples/CartPole -c Release -- --controller --render
 ```
+
+## Episode anatomy
+
+The whole episode, step by step: where the cart is, how far the pole leans, which way each step pushed. The video has
+one frame per step, and the cursor follows it. The controller drags the cart toward a set point that sways ±1.2 m
+every 250 steps; the cart reaches 0.62 m right of the centre and 0.47 m left of it, and the pole never leans past
+4.4°.
+
+<div class="gn-anatomy" data-trace="media/CartPole-v1.episode.json">
+<div><video src="media/CartPole-v1.episode.mp4" poster="media/CartPole-v1.figure.png" autoplay muted loop playsinline disablepictureinpicture disableremoteplayback aria-label="CartPole-v1, seed 3, the episode the chart follows"></video><div class="gn-anatomy-readout" aria-live="off"></div></div>
+<div><div class="gn-anatomy-chart"></div><div class="gn-anatomy-legend"></div></div>
+<script type="application/json" class="gn-anatomy-spec">{"label":"CartPole-v1, seed 3: the cart's position and the controller's set point, the pole's angle, and each push","bands":[{"height":110,"range":[-1.3,1.3],"ticks":[-1.2,0,1.2],"unit":" m","series":[{"column":"target","color":"#868e96","dash":true,"width":1.2,"name":"the controller's set point"},{"column":"x","color":"#3cbcfc","name":"the cart's position"}]},{"height":70,"range":[-6,6],"ticks":[-5,0,5],"unit":"°","scale":57.29577951308232,"series":[{"column":"theta","color":"#ff7fe3","name":"the pole's angle"}]},{"label":"push","strip":{"column":"action","colors":{"0":"#5c636a","1":"#f8b800"},"name":"each push: right in gold, left in grey"}}],"readout":[{"label":"step","column":"@step"},{"label":"x","column":"x","digits":3,"unit":" m"},{"label":"θ","column":"theta","digits":2,"unit":"°","scale":57.29577951308232},{"label":"next push","column":"action","map":{"0":"left","1":"right"}},{"label":"return so far","column":"@return","digits":0}]}</script>
+</div>
 
 ## How it works
 
@@ -191,11 +204,18 @@ By Gymnasium's name in `Make`'s kwargs, or by the C# name in the constructor and
 | `sutton_barto_reward`<br>`suttonBartoReward` | `bool`<br>`false` | The original paper's reward (see [Rewards](#rewards)) |
 | (Gym.NET)<br>`viewerFactory` | `EnvViewerFactory?`<br>`null` | The window for `human`: Avalonia, WinForms, or headless |
 
-```csharp
-Gymnasium.Make("CartPole-v1", new { render_mode = "rgb_array", sutton_barto_reward = true });
-Gymnasium.Make("CartPole-v1",
-    new CartPoleEnvOptions { RenderMode = "rgb_array", SuttonBartoReward = true });
+
+# [C#](#tab/csharp)
+
+[!code-csharp[](../../../tests/Gym.Tests/Docs/EnvPageSamples/CartPoleSamples.cs#Arguments)]
+
+# [Python (Gymnasium)](#tab/python)
+
+```python
+env = gym.make("CartPole-v1", render_mode="rgb_array", sutton_barto_reward=True)
 ```
+
+---
 
 The physics constants are settable properties of the unwrapped env (the table in [How it works](#how-it-works)).
 
@@ -214,19 +234,6 @@ Always empty, `{}`, as Gymnasium's; CartPole has no typed info record.
 The frame: white, a black track line, a black 50×30 px cart, a 10×125 px pole in (202, 152, 101), a blue axle; 125
 pixels to the metre, centred, so the frame's edges are the ±2.4 m limits. Drawn with SDL_gfx's anti-aliased polygons
 and circles, as pygame draws them.
-
-## Episode anatomy
-
-The whole episode, step by step: where the cart is, how far the pole leans, which way each step pushed. The video has
-one frame per step, and the cursor follows it. The controller drags the cart toward a set point that sways ±1.2 m
-every 250 steps; the cart reaches 0.62 m right of the centre and 0.47 m left of it, and the pole never leans past
-4.4°.
-
-<div class="gn-anatomy" data-trace="media/CartPole-v1.episode.json">
-<div><video src="media/CartPole-v1.episode.mp4" poster="media/CartPole-v1.figure.png" autoplay muted loop playsinline disablepictureinpicture disableremoteplayback aria-label="CartPole-v1, seed 3, the episode the chart follows"></video><div class="gn-anatomy-readout" aria-live="off"></div></div>
-<div><div class="gn-anatomy-chart"></div><div class="gn-anatomy-legend"></div></div>
-<script type="application/json" class="gn-anatomy-spec">{"label":"CartPole-v1, seed 3: the cart's position and the controller's set point, the pole's angle, and each push","bands":[{"height":110,"range":[-1.3,1.3],"ticks":[-1.2,0,1.2],"unit":" m","series":[{"column":"target","color":"#868e96","dash":true,"width":1.2,"name":"the controller's set point"},{"column":"x","color":"#3cbcfc","name":"the cart's position"}]},{"height":70,"range":[-6,6],"ticks":[-5,0,5],"unit":"°","scale":57.29577951308232,"series":[{"column":"theta","color":"#ff7fe3","name":"the pole's angle"}]},{"label":"push","strip":{"column":"action","colors":{"0":"#5c636a","1":"#f8b800"},"name":"each push: right in gold, left in grey"}}],"readout":[{"label":"step","column":"@step"},{"label":"x","column":"x","digits":3,"unit":" m"},{"label":"θ","column":"theta","digits":2,"unit":"°","scale":57.29577951308232},{"label":"next push","column":"action","map":{"0":"left","1":"right"}},{"label":"return so far","column":"@return","digits":0}]}</script>
-</div>
 
 ## Code examples
 
@@ -397,11 +404,11 @@ The tests: [CartPoleLiveParityTests](https://github.com/SciSharp/Gym.NET/blob/ma
 
 | | Steps a second | Bytes a step |
 |---|--:|--:|
-| Gym.NET | 93,898 | 3,266 |
-| Gymnasium | 65,464 | |
+| Gym.NET | 233,393 | 3,262 |
+| Gymnasium | 36,519 | |
 
-1.4× faster. Random actions, observations disposed; .NET 10 in Release against CPython 3.12 with the pinned NumPy; the
-medians of interleaved rounds on one machine (2026-11-11).
+6.4× faster. Random actions, observations disposed; .NET 10 in Release against CPython 3.12 with the pinned NumPy; the
+medians of interleaved rounds on one machine (2026-11-25, a Linux Xeon E5-2690 v2).
 
 ## Reference sources
 
