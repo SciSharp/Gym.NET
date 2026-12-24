@@ -65,8 +65,10 @@ jobs:
       - name: Build the source generator (DocFX loads it from bin/Release)
         run: dotnet build src/Gym.SourceGenerators/Gym.SourceGenerators.csproj -c Release
 
+      # The Google Analytics tag is an argument here instead of a setting in docs/docfx.json, so only the
+      # published site counts visits: local builds and previews carry no tag.
       - name: Build
-        run: docfx docs/docfx.json
+        run: docfx docs/docfx.json -m _googleAnalyticsTagId=G-6G28MVFM6X
 
       - uses: actions/upload-pages-artifact@v3
         with:
