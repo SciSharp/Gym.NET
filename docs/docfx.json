@@ -38,7 +38,7 @@
         "dest": "."
       },
       {
-        "files": ["README.md", "architecture.md", "guides/*.md", "releases/*.md", "environments/**/*.md", "environments/**/toc.yml"],
+        "files": ["README.md", "architecture.md", "performance.md", "guides/*.md", "releases/*.md", "environments/**/*.md", "environments/**/toc.yml"],
         "dest": "docs"
       }
     ],

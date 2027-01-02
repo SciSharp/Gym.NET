@@ -16,6 +16,7 @@ _layout: landing
 <div class="gn-actions">
 <a class="gn-button gn-button-primary" href="../guides/getting_started.md">Get started</a>
 <a class="gn-button" href="#select-your-environment">Environments</a>
+<a class="gn-button" href="../performance.md">Performance</a>
 <a class="gn-button" href="api/index.md">API reference</a>
 <a class="gn-button" href="https://github.com/SciSharp/Gym.NET">GitHub</a>
 </div>

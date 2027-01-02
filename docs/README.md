@@ -17,6 +17,7 @@ with a [CartPole episode](guides/getting_started.md#make-an-env-and-run-an-episo
 
 | Page | Holds |
 |---|---|
+| [Performance](performance.md) | Compare steps per second, speedup over Gymnasium and managed allocations per step for 23 environments |
 | [Architecture](architecture.md) | The packages and projects, the env contract, typed and untyped APIs, array ownership, how the tests compare Gym.NET with Gymnasium |
 | [Release notes 1.0.1](releases/RELEASE_1.0.1.md) (`1.0.1+rc1`, release candidate 1) | The first 1.0 on nuget.org: what it adds to 1.0.0+rc1 (the JAX environments, `Make`'s wrappers, leaner steps, the env pages) and the fixes the GitHub issues found |
 | [Release notes 1.0.0](releases/RELEASE_1.0.0.md) (`1.0.0+rc1`, release candidate 1) | The original GitHub release, changes from 0.2, known differences from Gymnasium and ImageSharp advisories |

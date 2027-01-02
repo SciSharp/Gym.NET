@@ -34,12 +34,10 @@ environment ids and the same numbers, with vector environments that step on work
 training and evaluating agents in C#, for moving a Gymnasium experiment to .NET and checking that it still produces what it
 produced, and for writing new environments against a contract that is already known.
 
-The compatibility target is **Gymnasium v1.4.0**. Given the same seed and actions, Gym.NET returns the same observations,
-rewards, `terminated`/`truncated` flags and infos as Gymnasium, bit for bit, and renders the same frames, pixel for pixel
-(MuJoCo's within a measured margin, [below](#what-is-in-10)). When Gym.NET and Gymnasium differ, Gymnasium is treated as the
-source of truth and Gym.NET aligns, except for the 14 deliberate differences the
-[release notes](https://github.com/SciSharp/Gym.NET/blob/master/docs/releases/RELEASE_1.0.0.md) list. A test suite that
-runs Gymnasium itself inside the test process checks this, call by call.
+The compatibility target is **Gymnasium v1.4.0**. The live parity suite runs both libraries with the same seeds and
+actions and compares observations, rewards, `terminated`/`truncated` flags, info and rendered frames.
+[How parity is tested](https://scisharp.github.io/Gym.NET/docs/architecture.html#how-parity-is-tested) covers
+platform differences and the separate checks for MuJoCo rendering.
 
 Gym.NET focuses on:
 
@@ -59,8 +57,8 @@ seeding, spaces, rendering, wrappers and vector envs.
 
 ## Environments
 
-One still for each of the 24 visually distinct environments of the showreel; every still opens its example project. All 44
-ids are listed in [What is in 1.0](#what-is-in-10).
+Each of the 24 images opens its example project. Browse the [environment IDs](#environment-ids)
+or [compare performance across 23 environments](#performance).
 
 | [![CartPole][CartPole-img]][CartPole] | [![MountainCar][MountainCar-img]][MountainCar] | [![Pendulum][Pendulum-img]][Pendulum] | [![Acrobot][Acrobot-img]][Acrobot] |
 |:---:|:---:|:---:|:---:|
@@ -125,6 +123,25 @@ ids are listed in [What is in 1.0](#what-is-in-10).
 [Swimmer-img]: https://raw.githubusercontent.com/SciSharp/Gym.NET/master/docs/website-src/images/envs/Swimmer-v5.png
 [Walker2d-img]: https://raw.githubusercontent.com/SciSharp/Gym.NET/master/docs/website-src/images/envs/Walker2d-v5.png
 
+### Environment IDs
+
+Use any of these 43 IDs with `Gymnasium.Make`. The [environment manuals](https://scisharp.github.io/Gym.NET/docs/environments/)
+describe the tasks, actions, observations and rewards.
+
+| Family | Runnable IDs |
+|---|---|
+| Classic control | `CartPole-v0`, `CartPole-v1`, `MountainCar-v0`, `MountainCarContinuous-v0`, `Pendulum-v1`, `Acrobot-v1` |
+| Box2D | `LunarLander-v3`, `LunarLanderContinuous-v3`, `BipedalWalker-v3`, `BipedalWalkerHardcore-v3`, `CarRacing-v3` |
+| Toy text | `FrozenLake-v1`, `FrozenLake8x8-v1`, `CliffWalking-v1`, `CliffWalkingSlippery-v1`, `Taxi-v4`, `Blackjack-v1` |
+| MuJoCo v5 | `Ant-v5`, `HalfCheetah-v5`, `Hopper-v5`, `Humanoid-v5`, `HumanoidStandup-v5`, `InvertedPendulum-v5`, `InvertedDoublePendulum-v5`, `Pusher-v5`, `Reacher-v5`, `Swimmer-v5`, `Walker2d-v5` |
+| MuJoCo v4 | `Ant-v4`, `HalfCheetah-v4`, `Hopper-v4`, `Humanoid-v4`, `HumanoidStandup-v4`, `InvertedPendulum-v4`, `InvertedDoublePendulum-v4`, `Reacher-v4`, `Swimmer-v4`, `Walker2d-v4` |
+| Phys2d | `phys2d/CartPole-v0`, `phys2d/CartPole-v1`, `phys2d/Pendulum-v0` |
+| Tabular | `tabular/Blackjack-v0`, `tabular/CliffWalking-v0` |
+
+The 44th class registration, [`Pusher-v4`](https://scisharp.github.io/Gym.NET/docs/environments/mujoco/pusher.html#v4),
+raises `ImportError` on MuJoCo 4.0.0. Use `Pusher-v5`. Another 19 compatibility registrations reproduce Gymnasium's
+import errors for the MuJoCo v2 and v3 IDs and `GymV21Environment-v0` and `GymV26Environment-v0`.
+
 ## Installation
 
 ```sh
@@ -133,13 +150,13 @@ dotnet add package Gym.NET.Environments
 
 | Package | What it brings |
 |---|---|
-| [Gym.NET.Environments](https://www.nuget.org/packages/Gym.NET.Environments) | The 44 environments with their Box2D and MuJoCo engines; brings Gym.NET and Gym.NET.Rendering |
+| [Gym.NET.Environments](https://www.nuget.org/packages/Gym.NET.Environments) | The built-in environments and their Box2D and MuJoCo engines, plus Gym.NET and Gym.NET.Rendering |
 | [Gym.NET](https://www.nuget.org/packages/Gym.NET) | The API alone, for writing your own environments: `Env<TObs, TAct>`, spaces, wrappers, the registry, vector envs, checkers |
 | [Gym.NET.Rendering](https://www.nuget.org/packages/Gym.NET.Rendering) | pygame's drawing in managed C#: the rasterizer behind the `rgb_array` frames, and Gymnasium's `play` |
 | [Gym.NET.Rendering.Avalonia](https://www.nuget.org/packages/Gym.NET.Rendering.Avalonia) | Optional: a window for `render_mode "human"` on Windows, Linux and macOS |
 | [Gym.NET.Rendering.WinForm](https://www.nuget.org/packages/Gym.NET.Rendering.WinForm) | Optional: the same on Windows Forms |
 
-Gym.NET 1.0 targets .NET 8, .NET 10 and .NET 11. Coming from 0.2: move every Gym.NET package to 1.0.0 at once and remove any
+Gym.NET 1.0 targets .NET 8, .NET 10 and .NET 11. When upgrading from 0.2, move every Gym.NET package to 1.0.1 and remove any
 NumSharp.Lite reference ([migrating from 0.2](https://github.com/SciSharp/Gym.NET/blob/master/docs/guides/migrating_to_1.0.md)).
 
 ## Features
@@ -150,8 +167,7 @@ NumSharp.Lite reference ([migrating from 0.2](https://github.com/SciSharp/Gym.NE
 - **Gymnasium's API in C#** - `Env<TObs, TAct>`, all ten spaces, `Gymnasium.Make`, `MakeVec` and `Register`, and every
   wrapper but Atari's and the JAX/PyTorch conversions. See
   [Getting started](https://github.com/SciSharp/Gym.NET/blob/master/docs/guides/getting_started.md).
-- **Bit for bit, pixel for pixel** - a parity suite runs Gymnasium inside the test process and compares every value and
-  every frame. See [Architecture](https://github.com/SciSharp/Gym.NET/blob/master/docs/architecture.md).
+- **Parity tests** - the suite runs Gymnasium inside the test process and checks each recorded step and frame. See [Architecture](https://github.com/SciSharp/Gym.NET/blob/master/docs/architecture.md).
 - **No native code, no CPython** - Box2D 2.3.0 and a MuJoCo engine that computes what MuJoCo 4.0.0 computes, both managed
   C# inside Gym.NET.Environments.
 - **Vector environments** - `SyncVectorEnv` in every autoreset mode, `AsyncVectorEnv` and every vector wrapper, through
@@ -166,8 +182,8 @@ NumSharp.Lite reference ([migrating from 0.2](https://github.com/SciSharp/Gym.NE
   through `play` and, for MuJoCo, Gymnasium's mouse and key controls.
 - **Your own environments** - write an `Env<TObs, TAct>`, register it and check it with Gymnasium's checkers. See
   [Creating custom environments](https://github.com/SciSharp/Gym.NET/blob/master/docs/guides/creating_custom_environments.md).
-- **Faster than Gymnasium** - per step, from `x1.9` (CarRacing) to `x48.3` (Pendulum) in the nine environments measured. See
-  [Performance](#performance).
+- **[Performance](#performance)** - Gym.NET processed **1.1× to 48.3×** as many steps per second as Gymnasium 1.4.0
+  across 23 measured environments.
 
 ## Example
 
@@ -222,35 +238,46 @@ steps). The render mode is chosen when the env is built: `Gymnasium.Make("CartPo
 
 [examples/CartPole](https://github.com/SciSharp/Gym.NET/tree/master/examples/CartPole) trains a policy that balances
 the pole, playing 100 carts at once through `Gymnasium.MakeVec`. [examples/](https://github.com/SciSharp/Gym.NET/tree/master/examples)
-has one project for each of the 24 environments above. Each plays its env with the showreel's agent, a hand-written
-controller, Gymnasium's heuristic, value iteration or, for the MuJoCo envs and BipedalWalkerHardcore, a published expert
-agent, headless, in a window (`--render`) or from your keyboard (`--play`).
+contains 25 projects covering the 24 entries above and [MountainCarContinuous](https://github.com/SciSharp/Gym.NET/tree/master/examples/MountainCarContinuous).
+Run each example headless or in a window (`--render`). Some also support keyboard control (`--play`).
 
 ## Performance
 
-Steps per second of one environment stepped in a loop of sampled actions, Gymnasium v1.4.0 against Gym.NET on the same
-machine. The ratio is Gym.NET's steps divided by Gymnasium's: `x2` is twice Gymnasium's speed.
+Gym.NET and **Gymnasium 1.4.0** ran the same single-environment benchmark with randomly sampled actions.
+Each step applies one action. The timer includes resets when episodes end.
 
-| Family | Environment | Gymnasium (steps/s) | Gym.NET (steps/s) | Ratio | Gym.NET allocates per step |
+**Speedup** is Gym.NET's step rate divided by Gymnasium's. The last column shows managed bytes allocated
+per step by Gym.NET. Select an environment for its measurements or [sort all 23 benchmarks](https://scisharp.github.io/Gym.NET/docs/performance.html).
+
+| Family | Environment | Gym.NET steps/s | Gymnasium steps/s | Speedup | Gym.NET bytes/step |
 |---|---|---:|---:|---:|---:|
-| classic_control | Pendulum | 8,202 | 396,405 | x48.3 | 1,249 B |
-| | Acrobot | 9,337 | 167,022 | x17.9 | 4,060 B |
-| | MountainCar | 25,335 | 235,340 | x9.3 | 3,199 B |
-| | CartPole | 36,519 | 233,393 | x6.4 | 3,262 B |
-| toy_text | FrozenLake | 31,299 | 199,458 | x6.4 | 4,284 B |
-| | Taxi | 25,615 | 146,906 | x5.7 | 4,690 B |
-| box2d | BipedalWalker | 2,609 | 9,878 | x3.8 | 2,651 B |
-| | LunarLander | 12,085 | 37,290 | x3.1 | 4,886 B |
-| | CarRacing | 115 | 222 | x1.9 | 8,931 B |
+| Classic control | [Pendulum-v1](https://scisharp.github.io/Gym.NET/docs/environments/classic_control/pendulum.html#performance) | 396,405 | 8,202 | 48.3× | 1,249 |
+| | [Acrobot-v1](https://scisharp.github.io/Gym.NET/docs/environments/classic_control/acrobot.html#performance) | 167,022 | 9,337 | 17.9× | 4,060 |
+| | [MountainCar-v0](https://scisharp.github.io/Gym.NET/docs/environments/classic_control/mountain_car.html#performance) | 235,340 | 25,335 | 9.3× | 3,199 |
+| | [CartPole-v1](https://scisharp.github.io/Gym.NET/docs/environments/classic_control/cart_pole.html#performance) | 233,393 | 36,519 | 6.4× | 3,262 |
+| | [MountainCarContinuous-v0](https://scisharp.github.io/Gym.NET/docs/environments/classic_control/mountain_car_continuous.html#performance) | 92,571 | 28,942 | 3.2× | 11,193 |
+| Box2D | [BipedalWalker-v3](https://scisharp.github.io/Gym.NET/docs/environments/box2d/bipedal_walker.html#performance) | 9,878 | 2,609 | 3.8× | 2,651 |
+| | [LunarLander-v3](https://scisharp.github.io/Gym.NET/docs/environments/box2d/lunar_lander.html#performance) | 37,290 | 12,085 | 3.1× | 4,886 |
+| | [CarRacing-v3](https://scisharp.github.io/Gym.NET/docs/environments/box2d/car_racing.html#performance) | 222 | 115 | 1.9× | 8,931 |
+| Toy text | [FrozenLake-v1](https://scisharp.github.io/Gym.NET/docs/environments/toy_text/frozen_lake.html#performance) | 199,458 | 31,299 | 6.4× | 4,284 |
+| | [Taxi-v4](https://scisharp.github.io/Gym.NET/docs/environments/toy_text/taxi.html#performance) | 146,906 | 25,615 | 5.7× | 4,690 |
+| | [Blackjack-v1](https://scisharp.github.io/Gym.NET/docs/environments/toy_text/blackjack.html#performance) | 66,271 | 17,185 | 3.9× | 18,656 |
+| | [CliffWalking-v1](https://scisharp.github.io/Gym.NET/docs/environments/toy_text/cliff_walking.html#performance) | 322,604 | 102,118 | 3.2× | 3,952 |
+| MuJoCo | [InvertedPendulum-v5](https://scisharp.github.io/Gym.NET/docs/environments/mujoco/inverted_pendulum.html#performance) | 51,631 | 14,437 | 3.6× | 11,823 |
+| | [Reacher-v5](https://scisharp.github.io/Gym.NET/docs/environments/mujoco/reacher.html#performance) | 37,015 | 10,419 | 3.6× | 13,624 |
+| | [InvertedDoublePendulum-v5](https://scisharp.github.io/Gym.NET/docs/environments/mujoco/inverted_double_pendulum.html#performance) | 25,659 | 8,212 | 3.1× | 13,039 |
+| | [Hopper-v5](https://scisharp.github.io/Gym.NET/docs/environments/mujoco/hopper.html#performance) | 12,505 | 5,810 | 2.2× | 15,941 |
+| | [Swimmer-v5](https://scisharp.github.io/Gym.NET/docs/environments/mujoco/swimmer.html#performance) | 17,104 | 9,360 | 1.8× | 16,764 |
+| | [HalfCheetah-v5](https://scisharp.github.io/Gym.NET/docs/environments/mujoco/half_cheetah.html#performance) | 19,269 | 11,509 | 1.7× | 15,427 |
+| | [Walker2d-v5](https://scisharp.github.io/Gym.NET/docs/environments/mujoco/walker2d.html#performance) | 8,518 | 5,453 | 1.6× | 16,960 |
+| | [Pusher-v5](https://scisharp.github.io/Gym.NET/docs/environments/mujoco/pusher.html#performance) | 14,025 | 9,115 | 1.5× | 15,005 |
+| | [Ant-v5](https://scisharp.github.io/Gym.NET/docs/environments/mujoco/ant.html#performance) | 4,011 | 2,937 | 1.4× | 21,032 |
+| | [Humanoid-v5](https://scisharp.github.io/Gym.NET/docs/environments/mujoco/humanoid.html#performance) | 3,702 | 2,840 | 1.3× | 28,171 |
+| | [HumanoidStandup-v5](https://scisharp.github.io/Gym.NET/docs/environments/mujoco/humanoid_standup.html#performance) | 2,034 | 1,798 | 1.1× | 25,565 |
 
-Measured 2026-11-25 on a quiet Linux machine (Intel Xeon E5-2690 v2, a 2013 CPU without AVX2 or FMA), each process
-pinned to two cores whose hyperthreads stayed idle: net10.0 Release builds on .NET 10.0.15 against Gymnasium v1.4.0 on
-CPython 3.12.16 (NumPy 2.4.2, pygame-ce 2.5.8, Box2D 2.3.10), five rounds of Gym.NET and four of Gymnasium, interleaved,
-medians of `benchmark_step` after a 2-second warm-up; the bytes are the managed allocations of the same loop over 2,000
-steps. Single runs stayed within 7.3% of their median. A faster CPU moves the absolute numbers, so the ratio is the
-steadier figure. Only these nine environments are measured. The method, the earlier measurement (2026-11-11, on
-Windows), the profiles and where each step's bytes went are in
-[the code review](https://github.com/SciSharp/Gym.NET/blob/master/docs/plans/CSHARP_CODE_REVIEW.md#4-measurements).
+Each row shows median throughput on the same machine for .NET 10 in Release mode and CPython 3.12.
+The measurements come from two runs on November 24 and 25, 2026. Hardware varied between runs.
+See [how we measured](https://scisharp.github.io/Gym.NET/docs/performance.html#how-we-measured) for the setup.
 
 ## What is in 1.0
 
@@ -262,18 +289,17 @@ Windows), the profiles and where each step's bytes went are in
 | Wrappers | Every Gymnasium wrapper but `AtariPreprocessing` and the JAX/PyTorch conversions: `TimeLimit`, `Autoreset`, `RecordEpisodeStatistics`, the observation, action and reward transforms (`ResizeObservation` over OpenCV's resize in C#, `FrameStackObservation`, `NormalizeObservation`, `ClipAction`, `NormalizeReward`, ...), `RecordVideo`, `HumanRendering`; each around an env of any type through `Make(id, wrappers: [...])` or `env.Wrap(...)` |
 | Vector envs | `VectorEnv<TObs, TAct>`, `SyncVectorEnv` in every autoreset mode, `AsyncVectorEnv` on worker threads, every vector wrapper, `CartPoleVectorEnv` |
 | Checkers | `EnvChecker.CheckEnv`, `PassiveChecker`, `EnvMatch` |
-| Environments | classic_control: CartPole-v0/v1, MountainCar-v0, MountainCarContinuous-v0, Pendulum-v1, Acrobot-v1. phys2d: phys2d/CartPole-v0/v1, phys2d/Pendulum-v0 (Gymnasium's JAX classic control, XLA's float32 programs in C#, each with its JAX vector env). box2d: LunarLander-v3, LunarLanderContinuous-v3, BipedalWalker-v3, BipedalWalkerHardcore-v3, CarRacing-v3 (on Box2D 2.3.0 in managed C#). toy_text: FrozenLake-v1, FrozenLake8x8-v1, CliffWalking-v1, CliffWalkingSlippery-v1, Taxi-v4, Blackjack-v1. tabular: tabular/Blackjack-v0, tabular/CliffWalking-v0 (Gymnasium's JAX envs, JAX's random numbers and jit's arithmetic in C#, without JAX). mujoco: Ant, HalfCheetah, Hopper, Humanoid, HumanoidStandup, InvertedPendulum, InvertedDoublePendulum, Pusher, Reacher, Swimmer, Walker2d, each -v4 and -v5 (on Gym.NET's own engine, bit for bit with MuJoCo 4.0.0). Beside them, the 19 ids Gymnasium registers only to refuse (the MuJoCo v2 and v3 ids, GymV21Environment-v0, GymV26Environment-v0) throw its `ImportError`, as there |
-| Rendering | `rgb_array` and `ansi` frames equal to Gymnasium's (MuJoCo's within one level, below); `human` mode in an Avalonia or Windows Forms window |
+| Environments | [43 runnable IDs](#environment-ids) in six families. The Box2D, MuJoCo and JAX environment implementations run in C#. |
+| Rendering | `rgb_array` images, `ansi` text where supported and `human` mode in an Avalonia or Windows Forms window. MuJoCo also supports depth and combined RGB and depth frames. |
 
-MuJoCo's environments step bit for bit with MuJoCo 4.0.0. Gym.NET draws their frames itself: against Gymnasium's GPU
-frames, 0.07% (InvertedPendulum) to 16% (Humanoid) of the pixels differ, nearly all by one level. The release notes
-list what 1.0 leaves out and every known difference from Gymnasium:
-[docs/releases/RELEASE_1.0.0.md](https://github.com/SciSharp/Gym.NET/blob/master/docs/releases/RELEASE_1.0.0.md).
+Gym.NET draws MuJoCo frames in software. The [reference GPU measurements](https://github.com/SciSharp/Gym.NET/blob/master/tests/Gym.Tests.Parity/Baselines/mujoco_frames.json)
+record the number of differing RGB pixels and depth values for each tested state. The environment manuals report
+the counts at reset.
 
 ## Documentation
 
-- [The documentation site](https://scisharp.github.io/Gym.NET): these pages, the API reference, and every environment
-  playing in its 8-bit gallery (built from `docs/` by `.github/workflows/docs.yml`).
+- [Documentation site](https://scisharp.github.io/Gym.NET/) with guides, the API reference and the environment gallery.
+- [Performance](https://scisharp.github.io/Gym.NET/docs/performance.html) with sortable benchmarks and measurement details.
 - [Getting started](https://github.com/SciSharp/Gym.NET/blob/master/docs/guides/getting_started.md): making envs,
   seeding, spaces, rendering, wrappers, vector envs.
 - [Creating custom environments](https://github.com/SciSharp/Gym.NET/blob/master/docs/guides/creating_custom_environments.md):

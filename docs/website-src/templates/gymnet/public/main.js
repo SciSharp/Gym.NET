@@ -1,6 +1,6 @@
 // Gym.NET DocFX template customization (https://dotnet.github.io/docfx/docs/template.html).
 //
-// The modern template imports this module's default export through its options() hook. It adds five behaviours:
+// The modern template imports this module's default export through its options() hook. It adds six behaviours:
 //   1. pixel text: every <canvas class="gn-pixel" data-text="..."> is drawn in the showreel's 5x7 font (the gallery's
 //      lettering and the env pages' banners);
 //   2. the 8-bit "select your environment" gallery (on the landing page and the Environments page, one shared include,
@@ -14,6 +14,7 @@
 //   5. the sidebar remembers which sections the reader opened or closed and restores them on the next page, for 48
 //      hours that slide forward with every visit (DR-138), the same code as NumSharp's site, so the SciSharp sites on
 //      scisharp.github.io behave alike; toc.yml's `expanded` sets a section's state until the reader changes it.
+//   6. the Performance page can reorder the published measurements by any column.
 
 /**
  * The classic 5x7 dot-matrix font for ASCII 32-95, five column bytes per glyph, bit 0 the top row. The same table as
@@ -1232,6 +1233,34 @@ function installTocStatePersistence() {
   boot()
 }
 
+/**
+ * Enhance the static benchmark table. The original order is descending speedup.
+ * Rates and speedup sort high to low, allocations low to high.
+ */
+function installBenchmarkSort() {
+  const control = document.querySelector('.gn-benchmark-sort')
+  const body = document.querySelector('.gn-benchmarks tbody')
+  if (!control || !body) return
+
+  const select = control.querySelector('select')
+  const rows = Array.from(body.rows)
+  const number = cell => parseFloat(cell.textContent.replaceAll(',', ''))
+  function sort() {
+    const column = Number(select.value)
+    const direction = column === 4 ? 1 : -1
+    const ordered = rows.slice().sort((a, b) => {
+      const left = a.cells[column]
+      const right = b.cells[column]
+      if (column === 0) return left.textContent.localeCompare(right.textContent, 'en')
+      return direction * (number(left) - number(right))
+    })
+    body.replaceChildren(...ordered)
+  }
+  select.addEventListener('change', sort)
+  control.hidden = false
+  sort()
+}
+
 export default {
   iconLinks: [
     {
@@ -1250,6 +1279,7 @@ export default {
     paintStaticPixelText()
     installArcade()
     installAnatomy()
+    installBenchmarkSort()
     rewriteRepoLinks()
     installTocStatePersistence()
   }

@@ -202,6 +202,40 @@ namespace Gym.Tests.Docs {
         }
 
         /// <summary>
+        ///     Each manual contributes one benchmark to the Performance page and the repository README.
+        ///     Match the id, source link, both rates and allocated bytes,
+        ///     and calculate the displayed speedup independently from the two rates.
+        /// </summary>
+        [TestMethod]
+        public void PerformanceSummary_MatchesEveryEnvironment() {
+            string docs = Path.Combine(Root.Value, "docs");
+            var rows = File.ReadLines(Path.Combine(docs, "performance.md"))
+                .Where(line => line.StartsWith("| [", StringComparison.Ordinal)).ToArray();
+            // The README groups the same numbers by family and links to the published HTML.
+            var readmeRows = File.ReadLines(Path.Combine(Root.Value, "README.md"))
+                .SkipWhile(line => line != "## Performance").Skip(1).TakeWhile(line => !line.StartsWith("## ", StringComparison.Ordinal))
+                .Where(line => line.StartsWith("| ", StringComparison.Ordinal) && line.Contains(" | [", StringComparison.Ordinal))
+                .Select(line => line[line.IndexOf('[')..]).ToArray();
+            var expected = new List<string>();
+            var expectedReadme = new List<string>();
+            foreach (string path in Pages()) {
+                string page = File.ReadAllText(path);
+                string id = Codes(Facts(page)["Ids"])[0];
+                string link = Path.GetRelativePath(docs, path).Replace('\\', '/');
+                Match data = Regex.Match(page, @"## Performance\s+[^#]*?\| Gym.NET \| ([0-9,]+) \| ([0-9,]+) \|\s*\| Gymnasium \| ([0-9,]+) \|");
+                Assert.IsTrue(data.Success, $"Missing step benchmark in {link}");
+                string net = data.Groups[1].Value, bytes = data.Groups[2].Value, python = data.Groups[3].Value;
+                string speedup = (Number(net) / Number(python)).ToString("F1", CultureInfo.InvariantCulture);
+                string values = $"| {net} | {python} | {speedup}× | {bytes} |";
+                expected.Add($"| [{id}]({link}#performance) {values}");
+                string url = "https://scisharp.github.io/Gym.NET/docs/" + Path.ChangeExtension(link, ".html");
+                expectedReadme.Add($"[{id}]({url}#performance) {values}");
+            }
+            CollectionAssert.AreEquivalent(expected.ToArray(), rows, "docs/performance.md");
+            CollectionAssert.AreEquivalent(expectedReadme.ToArray(), readmeRows, "README.md");
+        }
+
+        /// <summary>
         ///     The MuJoCo pages quote the default RGB and depth frame at reset. These counts vary by camera, step
         ///     and model. Compare the stated numbers to the checked-in reference measurements, without needing a GPU.
         /// </summary>
