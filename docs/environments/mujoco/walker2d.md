@@ -24,7 +24,7 @@ description: Make a two-legged planar robot walk forward without falling, with m
 <tr><td>Make</td><td><code>Gymnasium.Make(<wbr>"Walker2d-v5")</code></td></tr>
 <tr><td>Class</td><td><a href="xref:Gym.Environments.Envs.MuJoCo.Walker2dEnvV5"><code>Walker2dEnvV5</code></a>, options <a href="xref:Gym.Environments.Envs.MuJoCo.Walker2dEnvV5Options"><code>Walker2dEnvV5Options</code></a>, info <a href="xref:Gym.Environments.Envs.MuJoCo.Walker2dInfoV5"><code>Walker2dInfoV5</code></a></td></tr>
 <tr><td>Vector env</td><td>none of its own: <code>MakeVec</code> builds sync or async</td></tr>
-<tr><td>Parity</td><td><span class="gn-badge gn-badge-ok">physics bit for bit</span><span class="gn-badge gn-badge-warn">frames: 10% of pixels differ</span><br>with Gymnasium 1.4.0 on MuJoCo 4.0.0</td></tr>
+<tr><td>Parity</td><td><span class="gn-badge gn-badge-ok">physics bit for bit</span><span class="gn-badge gn-badge-warn">RGB at reset: 10% of pixels differ</span><br>with Gymnasium 1.4.0 on MuJoCo 4.0.0</td></tr>
 <tr><td>Gymnasium</td><td><a href="https://gymnasium.farama.org/v1.4.0/environments/mujoco/walker2d/">Walker2d</a> in Gymnasium 1.4.0's docs</td></tr>
 </table>
 </aside>
@@ -131,7 +131,7 @@ r_t = h\,[\text{healthy}] + w_f\,\frac{x_{t+1} - x_t}{\Delta t} - w_c \sum_{j=1}
 $$
 
 with $\Delta t = 0.008$ s, $h = 1$, $w_f = 1$ and $w_c = 0.001$. The walker is healthy while its torso's height stays
-between 0.8 and 2 m and its angle within ±1 rad; the step that leaves those ranges ends the episode.
+strictly between 0.8 and 2 m and its absolute angle below 1 rad; the step that leaves those ranges ends the episode.
 
 | Constant | Gym.NET | Gymnasium | Value | Effect |
 |---|---|---|--:|---|
@@ -169,6 +169,7 @@ MuJoCo clamps each control to the motor's range of −1 to 1 before it acts; the
 ## Observation space
 
 `Box(-inf, inf, (17,), float64)`: the joint positions and velocities, `qpos` without the torso's x, then `qvel`.
+Each velocity in the observation is clipped to [−10, 10].
 
 | Index | Meaning | Unit |
 |---|---|---|
@@ -202,7 +203,7 @@ every seed starts from the pose in the figure, at rest.
 
 | Ends by | When |
 |---|---|
-| Termination | The walker is unhealthy, if `terminate_when_unhealthy` (the default): its height outside 0.8 to 2 m, or its angle beyond ±1 rad |
+| Termination | The walker is unhealthy, if `terminate_when_unhealthy` (the default): height ≤ 0.8 m or ≥ 2 m, or absolute torso angle ≥ 1 rad |
 | Truncation | 1,000 steps: the `TimeLimit` that `Make` wraps around the env |
 
 ## Arguments
@@ -448,7 +449,7 @@ Gymnasium 1.4.0 runs inside the test process, MuJoCo 4.0.0 under it, and both ar
 | Episodes | sampled episodes of both versions from several seeds, three in a row in one env through their falls, every observation, reward, flag and info value with its NumPy type | ✓ bit for bit |
 | Arguments | Gymnasium's keyword variants (the x in the observation, the model by name, the healthy reward and height, no termination) | ✓ bit for bit |
 | Actions | every form of action NumPy takes or refuses, with Gymnasium's messages | ✓ same values, same messages |
-| Frames | `rgb_array` and `depth_array` frames against Gymnasium's on the reference GPU, within a measured baseline | 23,701 of 230,400 pixels differ |
+| Frames | `Walker2d-v5` at reset, 480×480, [reference GPU baseline](https://github.com/SciSharp/Gym.NET/blob/master/tests/Gym.Tests.Parity/Baselines/mujoco_frames.json) | 23,701 differing RGB pixels, 820 differing depth values |
 | Spaces, metadata, `make`'s stack, the window | both spaces; the metadata; `make`'s stacks and warnings; the human window's controls and overlay | ✓ |
 
 The tests: [MujocoLiveParityTests](https://github.com/SciSharp/Gym.NET/blob/master/tests/Gym.Tests.Parity/Tests/Envs/MujocoLiveParityTests.cs),

@@ -215,7 +215,7 @@ By Gymnasium's name in `Make`'s kwargs, or by the C# name in the constructor and
 |---|---|---|
 | `render_mode`<br>`renderMode` | `string?` or `RenderMode`<br>`null` | `"human"` opens a window, `"rgb_array"` makes `Render()` return the 600×400 frame, `"state_pixels"` the 96×96 one |
 | `verbose`<br>`verbose` | `bool`<br>`false` | Prints the track's generation, and a line whenever a track fails to close |
-| `lap_complete_percent`<br>`lapCompletePercent` | `double`<br>`0.95` | The share of the tiles the car must have touched for a return to the first tile to finish the lap |
+| `lap_complete_percent`<br>`lapCompletePercent` | `double`<br>`0.95` | Returning to tile 0 completes a lap only when the visited fraction strictly exceeds this value. Visiting every tile also ends the episode |
 | `domain_randomize`<br>`domainRandomize` | `bool`<br>`false` | Random road, background and grass colours, drawn at each reset; a reset's `{"randomize": false}` option keeps the current ones |
 | `continuous`<br>`continuous` | `bool`<br>`true` | `false`: the five discrete actions instead of steering, gas and brake |
 | (Gym.NET)<br>`viewerFactory` | `EnvViewerFactory?`<br>`null` | The window for `human`: Avalonia, WinForms, or headless |

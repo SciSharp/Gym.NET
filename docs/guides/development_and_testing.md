@@ -3,25 +3,25 @@
 [Documentation index](../README.md)
 
 How to build Gym.NET, run its two test suites, and add to them. The rules for contributors' code are in the
-repository's [CLAUDE.md](../../CLAUDE.md); the parity suite's own guide is
-[tests/Gym.Tests.Parity/CLAUDE.md](../../tests/Gym.Tests.Parity/CLAUDE.md).
+repository's [CLAUDE.md](https://github.com/SciSharp/Gym.NET/blob/master/CLAUDE.md); the parity suite's own guide is
+[tests/Gym.Tests.Parity/CLAUDE.md](https://github.com/SciSharp/Gym.NET/blob/master/tests/Gym.Tests.Parity/CLAUDE.md).
 
 ## Prerequisites
 
+- Use Windows for the full solution and the unit suite. For the cross-platform replay, build the parity project directly.
 - The .NET 11 SDK (11.0.100 or later) with the .NET 8 and .NET 10 runtimes: the libraries target `net8.0`, `net10.0`
-  and `net11.0`, the unit tests and the Windows Forms viewer the three `-windows` forms. An older SDK builds and tests
+  and `net11.0`, the unit tests and the Windows Forms viewer the three `-windows` forms. The .NET 10 SDK builds and tests
   `net8.0` and `net10.0` alone, since `net11.0` joins only on an SDK that can build it (decision D24), and a release
   build (`-p:ContinuousIntegrationBuild=true`) refuses such an SDK (`GYMNET0011`, `Directory.Build.targets`).
-- The two reference submodules, initialized without `--recursive` (that would also clone NumSharp's own submodules,
-  which the build doesn't need):
+- The live parity suite needs the Gymnasium submodule. Initialize it from the repository root.
 
   ```sh
-  git submodule update --init refs/Gymnasium refs/NumSharp
+  git submodule update --init refs/Gymnasium
   ```
 
-  `refs/Gymnasium` is Gymnasium v1.4.0 (`8ba8c3a6`), the behavior Gym.NET is held to. `refs/NumSharp` is NumSharp
-  v0.80.0's source, used only by the opt-in `-p:NumSharpSource=Submodule` build; the default build uses the NumSharp
-  0.81.0 package.
+  `refs/Gymnasium` is Gymnasium v1.4.0 (`8ba8c3a6`). The default build uses NumSharp 0.81.0 from NuGet.
+  Only the optional `-p:NumSharpSource=Submodule` build needs `git submodule update --init refs/NumSharp`.
+  Its pinned checkout is v0.80.0.
 - For the parity suite only: Python 3.12 with NumPy 2.4.2, pygame-ce 2.5.8, Box2D 2.3.10, OpenCV 4.13.0, MuJoCo
   4.0.0, and JAX 0.12.1 with Flax 0.12.12 for the tabular and phys2d JAX envs: the stack pinned in
   `tools/parity/manifest.json`. The phys2d cells also need an x86-64 CPU with FMA (and, for their vector envs, AVX2
@@ -40,7 +40,7 @@ dotnet build Gym.NET.sln -c Release
 
 The solution holds the five packaged libraries (`src/Gym`, `src/Gym.Rendering`, `src/Gym.Environments`,
 `src/Gym.Rendering.Avalonia`, `src/Gym.Rendering.WinForm`), the source generator (`src/Gym.SourceGenerators`), the test
-projects and `examples/CartPole`. Building the libraries also packs them (`GeneratePackageOnBuild`): a release build is
+projects and all 25 example projects. Building the libraries also packs them (`GeneratePackageOnBuild`): a release build is
 `dotnet build src/<project>/<project>.csproj -c Release -p:ContinuousIntegrationBuild=true -p:PackageOutputPath=<folder>`
 for each of the five. Build rather than `dotnet pack`: with `GeneratePackageOnBuild` the Pack target skips the build, so
 `dotnet pack` on a fresh clone stops with NU5026, the DLLs to pack not existing yet.
@@ -66,7 +66,10 @@ dotnet test tests/Gym.Tests/Gym.Tests.csproj --filter "FullyQualifiedName~TestMa
 The suite embeds CPython through pythonnet, imports Gymnasium from `refs/Gymnasium`, and runs both libraries side by
 side with the same seeds and actions. Each cell compares dtypes, shapes and bytes of arrays, IEEE-754 bits of floats,
 info keys in order, exception types and messages, the PCG64 generator state, and `rgb_array` frames pixel for pixel.
-There is no tolerance.
+MuJoCo rendering is an exception. The frame tests count differing RGB pixels and depth values against a
+[per-state baseline](https://github.com/SciSharp/Gym.NET/blob/master/tests/Gym.Tests.Parity/Baselines/mujoco_frames.json)
+plus the variation measured across renders on the reference GPU. These tests report `Inconclusive` if the GPU or
+driver differs. Trajectory checks still run without that GPU.
 
 ```sh
 # The gate
@@ -88,7 +91,7 @@ dotnet test tests/Gym.Tests.Parity/Gym.Tests.Parity.csproj --filter "TestCategor
 ## Known gaps: [OpenBugs]
 
 A test Gym.NET does not pass yet carries `[OpenBugs("id")]`, NumSharp's convention: the gated runs exclude it, and a
-plain `dotnet test` runs it and fails. The id names the reason: `N-x` a NumSharp gap (docs/plans/COMPLETION_PLAN.md §7;
+plain `dotnet test` includes it, so a run on the reference stack can fail. The id names the reason: `N-x` a NumSharp gap (docs/plans/COMPLETION_PLAN.md §7;
 N-1 to N-4 closed with NumSharp 0.81.0), `DR-xx` a documented divergence such as DR-46's Intel IPP bilinear, `B-xx` the
 defect register of the port plan.
 The expectation is always Gymnasium's answer, never today's output: when the gap closes, the test passes, and the
@@ -117,6 +120,25 @@ so the list only shrinks.
 
 ## CI
 
-`.github/workflows/ci.yml` builds the solution in Debug and Release on Windows, runs the unit gate, sets up the parity
-stack and runs the parity gate; a Linux job builds the parity suite and replays the goldens. Until 1.0 it runs on the
-working branch and is informational.
+[CI](https://github.com/SciSharp/Gym.NET/blob/master/.github/workflows/ci.yml) runs on pull requests, pushes to
+`master` and `journey1`, and manual dispatch. The Windows job builds and runs the headless unit gate in Debug and
+Release, then runs live parity in Release. Ubuntu builds the parity project and replays the goldens without Python.
+
+## Documentation
+
+Build the source generator first so DocFX can resolve generated types. The
+[site workflow](https://github.com/SciSharp/Gym.NET/blob/master/.github/workflows/docs.yml) uses DocFX 2.78.4.
+On Linux or macOS, run `export EnableWindowsTargeting=true` first so the WinForms project can restore.
+
+```sh
+dotnet tool install -g docfx --version 2.78.4
+dotnet build src/Gym.SourceGenerators/Gym.SourceGenerators.csproj -c Release
+docfx docs/docfx.json
+python tools/docs/check_site.py
+```
+
+DocFX enables Windows targeting so the Linux site build can include the WinForms viewer. The metadata build
+skips NU1701 for the viewer's older ScottPlot dependencies. Regular project restores still report these warnings.
+The site checker scans `docs/website-src/_site` for broken internal links, missing media, duplicate anchors
+and invalid API links. On Windows, run the environment fact checks and compiled examples with
+`dotnet test tests/Gym.Tests/Gym.Tests.csproj -f net10.0-windows --filter "FullyQualifiedName~Gym.Tests.Docs.|FullyQualifiedName~Gym.Docs.EnvPageSamples"`.

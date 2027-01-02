@@ -75,7 +75,7 @@ namespace Gym.Envs.Registration {
         ///     Registers an env under <paramref name="id"/> for <c>make</c> (Python's <c>register</c>). The id's namespace is
         ///     replaced by <see cref="CurrentNamespace"/> when one is set; re-registering an id replaces it with a warning.
         /// </summary>
-        /// <param name="id">The id, <c>[namespace/](env-name)[-v(version)]</c>.</param>
+        /// <param name="id">The id, <c>[namespace/]name[-vN]</c>.</param>
         /// <param name="entryPoint">
         ///     What builds the env: its class (<c>typeof(CartPoleEnv)</c>), an <see cref="EnvCreator"/>, or a
         ///     <c>"Namespace:Class"</c> string resolved when the env is made.

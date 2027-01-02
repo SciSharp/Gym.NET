@@ -1,12 +1,14 @@
 # Gym.NET 1.0.0+rc1
 
-Gym.NET 1.0 brings Farama Gymnasium v1.4.0's API and 39 of its environments (classic_control, box2d, toy_text and MuJoCo) to .NET: for the same seed and actions, they return Gymnasium's observations, rewards, flags and infos bit for bit and draw its frames pixel for pixel (MuJoCo's within a measured margin).
+> This release was distributed on [GitHub](https://github.com/SciSharp/Gym.NET/releases/tag/v1.0.0%2Brc1). For a new installation from NuGet, use [Gym.NET 1.0.1](https://github.com/SciSharp/Gym.NET/blob/master/docs/releases/RELEASE_1.0.1.md).
+
+Gym.NET 1.0 brings Farama Gymnasium v1.4.0's API and 39 environment ids (classic_control, box2d, toy_text and MuJoCo) to .NET. Of these, 38 run. `Pusher-v4` raises `ImportError` on MuJoCo 4.0.0, as it does in Gymnasium.
 Box2D and MuJoCo run as managed C# inside the package, with no native code to install, and a parity suite that runs Gymnasium inside the test process checks every value and every frame.
 It is the first release since 0.2.0 (March 2023), and it replaces 0.2's API, which followed gym before 0.26, with Gymnasium's.
 
 ### 🧭 Overview
-- **Gymnasium v1.4.0 is the reference** - every registered id returns the same observations, rewards, flags and infos as Gymnasium's, bit for bit, and the classic_control, box2d and toy_text frames equal Gymnasium's pixel for pixel; a live parity suite runs Gymnasium inside the test process and compares every value and frame.
-  - MuJoCo - the 22 MuJoCo ids step bit for bit with MuJoCo 4.0.0 on Gym.NET's own engine; Gym.NET draws their frames itself, and 0.07% to 16% of a frame's pixels differ from Gymnasium's, nearly all by one level.
+- **Gymnasium v1.4.0 is the reference** - on the reference platform the tested trajectories return the same observations, rewards, flags and infos as Gymnasium's, bit for bit, and the classic_control, box2d and toy_text frames equal Gymnasium's pixel for pixel; a live parity suite runs Gymnasium inside the test process and compares every value and frame.
+  - MuJoCo - 21 of the 22 MuJoCo ids run on Gym.NET's own engine. In the reference tests, 0.07% to 16% of a frame's pixels differ from Gymnasium's, nearly all by one level.
 - **39 environment ids** - classic_control (6), box2d (5), toy_text (6) and mujoco (22: eleven envs, each `-v4` and `-v5`), with Gymnasium's names and versions, registered for `Gymnasium.Make` before `Main` runs and named by constants (`Gymnasium.Envs.CartPoleV1`); each name below links to its page in Gymnasium v1.4.0's documentation.
   - classic_control - [CartPole](https://gymnasium.farama.org/v1.4.0/environments/classic_control/cart_pole/) (v0, v1), [MountainCar](https://gymnasium.farama.org/v1.4.0/environments/classic_control/mountain_car/), [MountainCarContinuous](https://gymnasium.farama.org/v1.4.0/environments/classic_control/mountain_car_continuous/), [Pendulum](https://gymnasium.farama.org/v1.4.0/environments/classic_control/pendulum/), [Acrobot](https://gymnasium.farama.org/v1.4.0/environments/classic_control/acrobot/); box2d - [LunarLander / LunarLanderContinuous](https://gymnasium.farama.org/v1.4.0/environments/box2d/lunar_lander/), [BipedalWalker / BipedalWalkerHardcore](https://gymnasium.farama.org/v1.4.0/environments/box2d/bipedal_walker/), [CarRacing](https://gymnasium.farama.org/v1.4.0/environments/box2d/car_racing/).
   - toy_text - [FrozenLake / FrozenLake8x8](https://gymnasium.farama.org/v1.4.0/environments/toy_text/frozen_lake/), [CliffWalking / CliffWalkingSlippery](https://gymnasium.farama.org/v1.4.0/environments/toy_text/cliff_walking/), [Taxi](https://gymnasium.farama.org/v1.4.0/environments/toy_text/taxi/), [Blackjack](https://gymnasium.farama.org/v1.4.0/environments/toy_text/blackjack/).
@@ -18,7 +20,7 @@ It is the first release since 0.2.0 (March 2023), and it replaces 0.2's API, whi
 - **Faster than Gymnasium** - per step, Acrobot `x14.4`, Taxi `x4.5`, Pendulum `x3.8`, FrozenLake and BipedalWalker `x3.6`, MountainCar `x3.3`, CarRacing `x2.2`, LunarLander `x1.6` and CartPole `x1.4`, against Gymnasium on the same machine.
 - **Memory released with `[NDScoped]`** - the guides and the 24 examples release what an env returns with NumSharp.Build's attribute, and every env, wrapper and vector env stays correct when stepped inside such a scope.
 - **.NET 8, .NET 10 and .NET 11** - every package carries a build for each (the Windows Forms viewer's for Windows).
-- **Release candidate 1, `1.0.0+rc1`** - NuGet ignores the `+rc1` build metadata, so to every NuGet client these are the stable 1.0.0 packages; whatever follows, a fix or the final, ships as 1.0.1.
+- **Release candidate 1, `1.0.0+rc1`** - NuGet ignores the `+rc1` build metadata, so to every NuGet client these are the stable 1.0.0 packages; the next release is 1.0.1.
 - **14 deliberate differences from Gymnasium**, **1 known gap**, **9 environments measured faster than Gymnasium** and **16 breaking changes from 0.2.0**, across the 123 commits since 0.2.0; the migration guide maps every 0.2 call, and `Gym.Legacy` keeps 0.2's commonest lines compiling, `[Obsolete]`, until 2.0.
 - **1 new NuGet package** - **Gym.NET.Rendering**.
 - **4,097 unit tests and 2,922 live parity cells** pass on net8.0, net10.0 and net11.0, Gymnasium's own tests, rewritten in C#, among them.
@@ -195,22 +197,13 @@ The lines for a build that treats warnings as errors, in your project or `Direct
 
 ---
 
-### Install via NuGet
+### Installing the archived release
 
-```
-dotnet add package Gym.NET --version 1.0.0
+Download the required `.nupkg` files from the [1.0.0+rc1 release assets](https://github.com/SciSharp/Gym.NET/releases/tag/v1.0.0%2Brc1) into a local folder. For the built-in environments, include Gym.NET, Gym.NET.Rendering and Gym.NET.Environments. Add either viewer if needed.
+
+Register that folder as a NuGet source alongside nuget.org, which supplies third-party dependencies. Replace the example path with your folder and run the package command from your project directory.
+
+```sh
+dotnet nuget add source "/path/to/packages" --name GymNetArchive
 dotnet add package Gym.NET.Environments --version 1.0.0
-dotnet add package Gym.NET.Rendering --version 1.0.0
-dotnet add package Gym.NET.Rendering.Avalonia --version 1.0.0
-dotnet add package Gym.NET.Rendering.WinForm --version 1.0.0
 ```
-
-### Packages
-
-| Package | NuGet |
-|---------|-------|
-| Gym.NET | [![NuGet](https://img.shields.io/nuget/v/Gym.NET.svg)](https://www.nuget.org/packages/Gym.NET/1.0.0) |
-| Gym.NET.Environments | [![NuGet](https://img.shields.io/nuget/v/Gym.NET.Environments.svg)](https://www.nuget.org/packages/Gym.NET.Environments/1.0.0) |
-| Gym.NET.Rendering | [![NuGet](https://img.shields.io/nuget/v/Gym.NET.Rendering.svg)](https://www.nuget.org/packages/Gym.NET.Rendering/1.0.0) |
-| Gym.NET.Rendering.Avalonia | [![NuGet](https://img.shields.io/nuget/v/Gym.NET.Rendering.Avalonia.svg)](https://www.nuget.org/packages/Gym.NET.Rendering.Avalonia/1.0.0) |
-| Gym.NET.Rendering.WinForm | [![NuGet](https://img.shields.io/nuget/v/Gym.NET.Rendering.WinForm.svg)](https://www.nuget.org/packages/Gym.NET.Rendering.WinForm/1.0.0) |

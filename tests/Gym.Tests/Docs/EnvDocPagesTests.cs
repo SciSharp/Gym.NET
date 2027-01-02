@@ -202,6 +202,42 @@ namespace Gym.Tests.Docs {
         }
 
         /// <summary>
+        ///     The MuJoCo pages quote the default RGB and depth frame at reset. These counts vary by camera, step
+        ///     and model. Compare the stated numbers to the checked-in reference measurements, without needing a GPU.
+        /// </summary>
+        [TestMethod]
+        public void MujocoFrames_MatchTheReferenceBaselineAtReset() {
+            string file = Path.Combine(Root.Value, "tests", "Gym.Tests.Parity", "Baselines", "mujoco_frames.json");
+            using JsonDocument baseline = JsonDocument.Parse(File.ReadAllText(file));
+            JsonElement frames = baseline.RootElement.GetProperty("frames");
+            foreach (string path in Pages().Where(p => Path.GetFileName(Path.GetDirectoryName(p)) == "mujoco")) {
+                string page = File.ReadAllText(path);
+                string id = Codes(Facts(page)["Ids"])[0];
+                int pixels = frames.GetProperty($"{id} rgb_array after reset").GetProperty("differing").GetInt32();
+                int depth = frames.GetProperty($"{id} depth_array after reset").GetProperty("differing").GetInt32();
+                string row = page.Split('\n').Single(line => line.StartsWith("| Frames |", StringComparison.Ordinal));
+                StringAssert.Contains(row, $"`{id}` at reset", path);
+                StringAssert.Contains(row, FormattableString.Invariant($"| {pixels:N0} differing RGB pixels, {depth:N0} differing depth values |"), path);
+            }
+        }
+
+        /// <summary>
+        ///     Rounding the torque along with the chart values makes an open-loop replay lose balance.
+        ///     Every recorded action must be the exact value of a float32, widened for the JSON rows.
+        /// </summary>
+        [TestMethod]
+        public void PendulumTrace_PreservesFloat32Actions() {
+            string file = Path.Combine(Root.Value, "docs", "environments", "classic_control", "media", "Pendulum-v1.episode.json");
+            using JsonDocument episode = JsonDocument.Parse(File.ReadAllText(file));
+            JsonElement trace = episode.RootElement;
+            Assert.AreEqual("float32", trace.GetProperty("action_dtype").GetString());
+            int torque = Array.IndexOf(trace.GetProperty("columns").EnumerateArray().Select(c => c.GetString()).ToArray(), "torque");
+            Assert.IsTrue(torque >= 0);
+            foreach (JsonElement row in trace.GetProperty("rows").EnumerateArray())
+                Assert.AreEqual(row[torque].GetDouble(), (double)row[torque].GetSingle(), $"Rounded torque at step {row[0]}");
+        }
+
+        /// <summary>
         ///     The media against the recording: every file a page plays or shows exists beside it, and the infobox caption's
         ///     seed, steps and return are those of the episode JSON <c>--record</c> wrote (DR-112).
         /// </summary>

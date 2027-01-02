@@ -388,7 +388,9 @@ comment states a number, the test checks it.
   <kbd>D</kbd> counterclockwise, and with no key held the motor is off.
 - **This page's video and chart** are the example's own episode:
   `--record docs/environments/classic_control/media` records it with `RecordVideo` (one frame per step) and writes the
-  step trace and the figure beside it.
+  step trace and the figure beside it. To replay the trace, reset with seed 5 and pass each `torque` as a
+  one-element float32 action. The file preserves the torques at full precision and rounds the chart's state and
+  reward values to five decimal places.
 
 ## Vectorized environment
 

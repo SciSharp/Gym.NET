@@ -9,7 +9,8 @@
             "Gym/Gym.csproj",
             "Gym.Environments/Gym.Environments.csproj",
             "Gym.Rendering/Gym.Rendering.csproj",
-            "Gym.Rendering.Avalonia/Gym.Rendering.Avalonia.csproj"
+            "Gym.Rendering.Avalonia/Gym.Rendering.Avalonia.csproj",
+            "Gym.Rendering.WinForm/Gym.Rendering.WinForm.csproj"
           ]
         }
       ],
@@ -23,7 +24,8 @@
       "enumSortOrder": "declaringOrder",
       "allowCompilationErrors": false,
       "properties": {
-        "TargetFramework": "net10.0"
+        "EnableWindowsTargeting": "true",
+        "NoWarn": "NU1701"
       }
     }
   ],

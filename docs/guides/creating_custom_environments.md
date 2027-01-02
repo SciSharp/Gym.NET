@@ -29,6 +29,9 @@ wrapper and vector env does this (DR-96), and `NDScope.Detach` on an array no sc
 
 ## An example: a corridor
 
+In a C# console project, install `Gym.NET.Environments` 1.0.1 and save the class in `CorridorEnv.cs`.
+Put the registration and check below in `Program.cs`. In Python, run the class and the registration in the same session.
+
 # [C#](#tab/csharp)
 
 ```csharp
@@ -172,6 +175,10 @@ Notes on the choices:
 # [C#](#tab/csharp)
 
 ```csharp
+using Gym;
+using Gym.Envs;
+using Gym.Utils;
+
 Gymnasium.Register("Corridor-v0", entryPoint: typeof(CorridorEnv), maxEpisodeSteps: 100);
 using IEnv env = Gymnasium.Make("Corridor-v0", new { size = 8, render_mode = "ansi" });
 EnvChecker.CheckEnv(env.Unwrapped);   // Gymnasium's check_env: spaces, seeding, determinism, render modes
@@ -208,8 +215,8 @@ check_env(env.unwrapped)   # spaces, seeding, determinism, render modes
   types and membership of what `Reset` and `Step` return, that the same seed gives the same observations and a new
   object each time, the render modes, and closing twice. Run it on the unwrapped env, as Gymnasium recommends.
 
-A registry entry lives for the process: register your ids at start-up, before the first `Make`. Gym.NET.Environments
-registers its own from a module initializer, and its package compiles a one-line initializer into your app (through a
+The registry is shared by the process. Register your ids before calling `Make`. Gym.NET.Environments
+registers its own from a module initializer, and its package compiles an initializer into your C# app (through a
 `buildTransitive` .targets file) that runs it before `Main`; a module initializer inside a library alone would wait until
 something first touched that library.
 

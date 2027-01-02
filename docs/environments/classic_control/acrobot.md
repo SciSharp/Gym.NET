@@ -18,7 +18,7 @@ description: Swing the tip of a two-link chain above a line by torquing only the
 <tr><td>Ids</td><td><code>Acrobot-v1</code> 500 steps</td></tr>
 <tr><td>Action space</td><td><code>Discrete(3)</code></td></tr>
 <tr><td>Observation space</td><td><code>Box([ -1. -1. -1. -1. -12.566371 -28.274334], [ 1. 1. 1. 1. 12.566371 28.274334], (6,), float32)</code></td></tr>
-<tr><td>Reward</td><td>−1 every step, 0 on the last · solved at −100</td></tr>
+<tr><td>Reward</td><td>−1 per step, 0 on reaching the goal · solved at −100</td></tr>
 <tr><td>Physics</td><td>one Runge-Kutta step of 0.2 s (5 a second), float64</td></tr>
 <tr><td>Render modes</td><td><code>human</code>, <code>rgb_array</code> · 500×500 · 15 fps</td></tr>
 <tr><td>Make</td><td><code>Gymnasium.Make("Acrobot-v1")</code></td></tr>
@@ -195,8 +195,8 @@ the observation.
 
 ## Rewards
 
-−1 for every step that leaves the tip below the line, 0 for the step that lifts it over: the return is one more than
-minus the episode's length, from −500 when the time limit stops it first. The registry counts an average of −100 over
+A step pays −1 if the tip ends at or below the line and 0 if it clears the line. Reaching the goal in $n$ steps
+gives a return of $1 - n$. A timeout without reaching it returns −500. The registry counts an average of −100 over
 100 episodes as solved.
 
 ## Starting state

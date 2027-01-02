@@ -1,15 +1,15 @@
 # Gym.NET 1.0.1+rc1
 
 Gym.NET 1.0.1+rc1 is the first 1.0 on nuget.org. It is 1.0.0+rc1, which shipped on GitHub only, plus Gymnasium's five JAX environments, a `wrappers` list on `Gymnasium.Make`, steps that allocate up to 406 times less, a page for each environment the showreel plays, and the fixes that checking every open GitHub issue against 1.0.0 turned up.
-For the same seed and actions, every environment still returns Gymnasium v1.4.0's observations, rewards, flags and infos bit for bit, checked by a parity suite that runs Gymnasium inside the test process.
+The live parity suite runs Gymnasium v1.4.0 inside the test process. It compares observations, rewards, flags and infos bit for bit for seeded trajectories on the reference platform.
 Coming from 0.2.0, read the [1.0.0 release notes](https://github.com/SciSharp/Gym.NET/blob/master/docs/releases/RELEASE_1.0.0.md) and the [migration guide](https://github.com/SciSharp/Gym.NET/blob/master/docs/guides/migrating_to_1.0.md) first: 1.0 replaced 0.2's API, which followed gym before 0.26, with Gymnasium's.
 
 ### 🧭 Overview
-- **44 environment ids** - the 39 of 1.0.0+rc1 and Gymnasium's five JAX environments, tabular (2) and phys2d (3), bit for bit with Gymnasium's jitted programs on JAX 0.12.1; Gym.NET now registers every id Gymnasium v1.4.0 registers with an environment class, and Gymnasium's 19 refusing ids raise its `ImportError` as Gymnasium's do.
+- **44 environment ids with a class** - the 39 of 1.0.0+rc1 plus Gymnasium's five JAX environments, tabular (2) and phys2d (3). Of these, 43 run. `Pusher-v4` raises `ImportError` on MuJoCo 4.0.0. Another 19 compatibility registrations reproduce Gymnasium's import errors.
 - **267 of Gymnasium v1.4.0's 301 public names** - up from 237, the JAX functional environments' among them; the other 34: 24 Python-only (the JAX/PyTorch conversions' 21, the process workers' 2, pickling's 1), 9 provided another way by design, and `AtariPreprocessing`, out of scope.
 - **`Gymnasium.Make(id, wrappers: [...])` and `env.Wrap(...)`** - any wrapper around an env of any type, closed over the env's own types as `make` closes its own layers.
 - **Leaner steps** - bytes a step: CarRacing 3,631,032 to 8,931, BipedalWalker 35,071 to 2,651, Pendulum 11,088 to 1,249, LunarLander 8,993 to 4,886, every result unchanged; re-measured, Gym.NET steps `x1.9` (CarRacing) to `x48.3` (Pendulum) as fast as Gymnasium.
-- **Frames** - InvertedPendulum's and InvertedDoublePendulum's MuJoCo frames now equal Gymnasium's byte for byte, and the Avalonia and WinForms windows show one screen pixel per frame pixel at any display scaling.
+- **Frames** - The tested RGB frames for both inverted pendulums now match Gymnasium's byte for byte on the reference GPU. Depth images still have a measured tolerance. The Avalonia and WinForms viewers preserve pixel size at the tested display scales.
 - **2 fixes from the GitHub issues** - [#14](https://github.com/SciSharp/Gym.NET/issues/14): a .NET Framework or .NET 6 project gets NuGet's NU1202 at install again, not a build error; [#22](https://github.com/SciSharp/Gym.NET/issues/22): closing a human-mode window with its X no longer throws from the next step or ends the app.
 - **Documentation** - 23 environment pages, every C# sample beside its Gymnasium twin, 25 example projects, and 12 published expert agents.
 - **Release candidate 1, `1.0.1+rc1`** - labelled as 1.0.0+rc1 was: NuGet ignores the `+rc1` build metadata, so to every NuGet client these are the stable 1.0.1 packages.
@@ -61,8 +61,8 @@ Coming from 0.2.0, read the [1.0.0 release notes](https://github.com/SciSharp/Gy
 - [#14](https://github.com/SciSharp/Gym.NET/issues/14), .NET Framework - **Gym.NET.Environments** 1.0.0 packed its registration targets as a framework-neutral asset, so a net472 or net6.0 project installed it without NU1202, got no library and failed to build (CS0234, CS0400); 1.0.1+rc1 packs them for net8.0 and later, and NuGet refuses older frameworks at install with NU1202, naming the supported ones. .NET Framework stays unsupported.
 - [#22](https://github.com/SciSharp/Gym.NET/issues/22), the WinForms window - 0.2.0's freeze (a blank window and a hung app when the env ran on a WinForms UI thread) is gone since 1.0.0; 1.0.1+rc1 fixes the rest: the user's X closes the window, the env keeps stepping, its later frames are dropped without an error, and disposing the env no longer ends the app's own message loop. The Avalonia window drops frames after the X the same way.
 - Deliberate difference - Gymnasium's pygame window ignores its X while an env renders; Gym.NET's windows close on it.
-- MuJoCo frames - the rasterizer's facing test is exact (a float32 area turned slivers of a few thousandths of a pixel around), so InvertedPendulum's and InvertedDoublePendulum's frames, v4 and v5, equal Gymnasium's byte for byte; the other families' frames stay within their measured baseline.
-- Windows at any scaling - the WinForms window is per-monitor DPI aware and the Avalonia window sizes itself in the monitor's scale, so the screen holds the frame's own bytes at 100%, 125%, 150% and 175%.
+- MuJoCo frames - the rasterizer's facing test is exact (a float32 area turned slivers of a few thousandths of a pixel around), so the reference tests for InvertedPendulum and InvertedDoublePendulum, v4 and v5, now match every RGB pixel. Other models and depth frames use [per-state baselines](https://github.com/SciSharp/Gym.NET/blob/master/tests/Gym.Tests.Parity/Baselines/mujoco_frames.json).
+- Windows at high DPI - the WinForms window is per-monitor DPI aware and the Avalonia window sizes itself in the monitor's scale, so the screen holds the frame's own bytes at 100%, 125%, 150% and 175%.
 
 ### 🧰 Testing & Tooling
 - Trusted publishing - a workflow run by hand for a release's tag builds the five packages as a release is built, checks each version against the tag, attaches them and their SHA-256 files to the GitHub release, and pushes them with a one-hour key from nuget.org's trusted publishing; no key is stored.
@@ -79,6 +79,8 @@ Coming from 0.2.0, read the [1.0.0 release notes](https://github.com/SciSharp/Gy
 ---
 
 ### Install via NuGet
+
+For built-in environments, install **Gym.NET.Environments**. NuGet brings in **Gym.NET** and **Gym.NET.Rendering** automatically. Add the viewer you use for desktop rendering. **Gym.NET.Rendering.WinForm** requires a Windows target such as `net10.0-windows`. The commands below list the packages individually.
 
 ```
 dotnet add package Gym.NET --version 1.0.1

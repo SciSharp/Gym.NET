@@ -6,8 +6,7 @@ Gym.NET 1.0 takes Gymnasium's API, the contract gym adopted in 0.26 and Gymnasiu
 `(observation, info)`, `Step` returns `(observation, reward, terminated, truncated, info)`, the render mode is fixed at
 construction, and envs are made through a registry. It is a breaking release: the package ids
 (`Gym.NET`, `Gym.NET.Environments`, `Gym.NET.Rendering.Avalonia`, `Gym.NET.Rendering.WinForm`) and the namespaces stay,
-so most `using` directives keep working, but the members inside them change, and every package moves to 1.0.0 at once
-(see Requirements). `Gym.NET.Rendering`, new, comes with `Gym.NET.Environments`.
+so most `using` directives keep working, but the members inside them change, and all Gym.NET packages need to move together. `Gym.NET.Rendering`, new, comes with `Gym.NET.Environments`.
 
 Code that cannot move at once can keep the 0.2 API through `Gym.Legacy.LegacyEnvAdapter` (below), which is obsolete and
 will be removed in 2.0.
@@ -15,7 +14,10 @@ will be removed in 2.0.
 ## Requirements
 
 - .NET 8, .NET 10 or .NET 11 (0.2 targeted .NET Core 3.1 and .NET 6).
-- Every Gym.NET package at 1.0.0, moved together. 0.2.0 declared its dependencies as "0.2.0 or later", so NuGet
+- Upgrade every referenced Gym.NET package to **1.0.1**, the first 1.0 version on NuGet. The 1.0.0 packages were
+  distributed on GitHub only. If you used those packages, rebuild your application against 1.0.1 because
+  [`Make` gained an optional parameter](../releases/RELEASE_1.0.1.md#-breaking-changes).
+  Version 0.2.0 declared its dependencies as "0.2.0 or later", so NuGet
   accepts a mix of 0.2.0 and 1.0.0 packages without a warning, and the mix fails when it runs: Gym.NET.Environments
   0.2.0 over Gym.NET 1.0.0 cannot load its envs (`Could not load type 'Gym.Envs.Env'`), and a 0.2.0 viewer over
   Gym.NET.Environments 1.0.0 cannot load its window (`Could not load type 'Gym.Environments.IEnvViewer'`).
@@ -24,9 +26,10 @@ will be removed in 2.0.
   from NumSharp.Lite's: dtypes are `DType`s (`np.float32` still reads the same), indices are `long`, and random
   generators are NumPy's `Generator`.
 - Avalonia 12 for Gym.NET.Rendering.Avalonia (0.2's was built on Avalonia 0.10).
-- In a build that treats warnings as errors, two suppressions, both explained, with the lines to add, under Breaking
-  Changes in the [release notes](../releases/RELEASE_1.0.0.md): ImageSharp 2.1.13's five advisories, and, with
-  Gym.NET.Rendering.WinForm, NU1701 for the .NET Framework packages ScottPlot.WinForms brings.
+- Review the [ImageSharp 2.1.13 advisories](https://www.nuget.org/packages/SixLabors.ImageSharp/2.1.13) against
+  your application's image inputs and operations. The [original release notes](../releases/RELEASE_1.0.0.md)
+  explain the repository's decisions and the NU1701 compatibility warnings from ScottPlot.WinForms dependencies.
+  Applications that treat warnings as errors may see these during restore.
 
 ## The calls, old and new
 
@@ -42,7 +45,7 @@ will be removed in 2.0.
 | `step.Information` (`Gym.Collections.Dict`, or `null`) | `info` (`Gym.Envs.Info`, never `null`); `step.Information` still compiles, obsolete, until 2.0 (DR-78). `info.Get<T>(key)` reads a value as `T`, converting NumPy scalars, and a built-in env's info also reads as a typed record (`HalfCheetahInfoV5 typed = step.Info;`) |
 | `dict1.Equals(dict2)` (0.2's `Dict` compared by value) | `info1.PyEquals(info2)`: Python's dict `==`; an `Info`'s `Equals` and `==` compare references (DR-92) |
 | `env.Render("rgb_array")` returning an ImageSharp `Image` | build the env with `render_mode = "rgb_array"` (or `RenderMode.RgbArray`); `env.Render()` returns `RenderResult.Rgb`, whose `Frame` is a `(height, width, 3)` uint8 array; `(Image)env.Render()` makes an ImageSharp image of it |
-| `env.Render("human")` after each step | build the env with `render_mode = "human"` (or `RenderMode.Human`); every `Reset` and `Step` draws the frame itself, paced at the env's frame rate |
+| `env.Render("human")` after each step | build the env with `render_mode = "human"` (or `RenderMode.Human`); `Reset` and `Step` draw the frames automatically |
 | A viewer of your own: `IEnvViewer.Render(Image img)`, `CloseEnvironment()`, a factory returning `Task<IEnvViewer>` (`IEnvironmentViewerFactoryDelegate`) | `IEnvViewer.Render(NDArray frame)` (the `(H, W, 3)` uint8 frame, the caller's), `Close()`, and an `EnvViewerFactory` that returns the viewer once its window is up; `IAsyncEnvViewer` adds `RenderAsync`/`CloseAsync` (DR-85). `CloseEnvironment()` stays, obsolete, until 2.0 |
 | `env.CloseEnvironment()` | `env.Close()`, or `Dispose()` (`using`) |
 | `Task<Step> env.StepAsync(a)` | `ValueTask<StepResult<TObs>> env.StepAsync(a, cancellationToken)`, which runs the step on the calling thread |
@@ -62,9 +65,14 @@ will be removed in 2.0.
 
 ## An episode, before and after
 
-0.2:
+The original 0.2 example uses the Windows Forms viewer.
 
 ```csharp
+using Gym.Environments.Envs.Classic;
+using Gym.Observations;
+using Gym.Rendering.WinForm;
+using NumSharp;
+
 using var env = new CartPoleEnv(WinFormEnvViewer.Factory);
 env.Seed(42);
 NDArray observation = env.Reset();
@@ -78,11 +86,17 @@ while (true) {
 env.CloseEnvironment();
 ```
 
-1.0, beside the same episode in Gymnasium:
+For the 1.0.1 example, target a Windows framework such as `net10.0-windows` and reference
+`Gym.NET.Rendering.WinForm`. The two tabs run the same seeded episode.
 
 # [C#](#tab/csharp)
 
 ```csharp
+using Gym;
+using Gym.Envs;
+using Gym.Rendering.WinForm;
+using NumSharp;
+
 Gymnasium.HumanViewerFactory = WinFormEnvViewer.Factory;    // once, at start-up
 using Env<NDArray, NDArray> env = Gymnasium.Make<NDArray, NDArray>("CartPole-v1", new { render_mode = "human" });
 env.ActionSpace.Seed(42);
@@ -121,13 +135,13 @@ env.close()
 What behaves differently, beyond the spelling:
 
 - **Episodes end on either flag.** `Gymnasium.Make("CartPole-v1")` truncates at 500 steps, as Gymnasium's CartPole-v1;
-  0.2's `CartPoleEnv` ran until the pole fell.
+  0.2's `CartPoleEnv` ran until the pole or the cart went out of bounds.
 - **The numbers are Gymnasium's.** A seed now selects Gymnasium's random stream (NumPy's
   `Generator(PCG64(SeedSequence(seed)))`, not 0.2's `RandomState(seed)`), and CartPole returns float32 observations, as
-  Gymnasium's does. The same seed gives the same trajectory as `gymnasium.make("CartPole-v1")` in Python, but not as
-  0.2 did.
-- **Order is enforced.** A `Step` before the first `Reset` raises `ResetNeeded`; stepping on after an episode ended warns
-  with Gymnasium's message.
+  Gymnasium's does. On the reference platform, the same seed and action sequence reproduce the trajectory of
+  `gymnasium.make("CartPole-v1")` in Python. Seed the action space separately if you sample actions.
+- **Order is enforced.** With the default wrappers, `Step` before the first `Reset` raises `ResetNeeded`.
+  CartPole warns on the first step after termination. Reset after either termination or truncation.
 - **Arrays belong to the caller.** NumSharp arrays live in unmanaged memory; dispose what an env returns. NumSharp's
   analyzer, which comes with the packages, points at arrays that are dropped (`NDW012`).
 - **Spaces belong to their env.** An env disposes the spaces it was given, so one space cannot serve two envs: assigning
@@ -141,6 +155,12 @@ image on request:
 # [C#](#tab/csharp)
 
 ```csharp
+using Gym;
+using Gym.Envs;
+using Gym.Observations;
+using NumSharp;
+using SixLabors.ImageSharp;
+
 using Env<NDArray, NDArray> env = Gymnasium.Make<NDArray, NDArray>("CartPole-v1", RenderMode.RgbArray);
 using ResetResult<NDArray> reset = env.Reset(seed: 0);
 (NDArray observation, Info info) = reset;                            // both released with reset
@@ -164,22 +184,27 @@ image = Image.fromarray(frame)                                       # a Pillow 
 
 ## Keeping 0.2 code running: Gym.Legacy
 
-`LegacyEnvAdapter` exposes any 1.0 env through the 0.2 interface (`ILegacyEnv`):
+`LegacyEnvAdapter` exposes environments with array-compatible observations through the 0.2 interface (`ILegacyEnv`):
 
 ```csharp
+using Gym;
+using NumSharp;
+
 #pragma warning disable CS0618 // Gym.Legacy is obsolete on purpose: it keeps 0.2 code running while it moves
 using var env = new Gym.Legacy.LegacyEnvAdapter(Gymnasium.Make("CartPole-v1"));
 env.Seed(42);                                 // recorded for the next Reset, as Reset(seed: 42)
-NDArray observation = env.Reset();            // the observation alone
-Gym.Legacy.Step step = env.Step(1);           // (Observation, Reward, Done, Information)
-while (!step.Done)                            // Done = terminated || truncated
-    step = env.Step(1);
+using NDArray observation = env.Reset();     // the observation alone
+while (true) {
+    using Gym.Legacy.Step step = env.Step(1);
+    if (step.Done)                            // Done = terminated || truncated
+        break;
+}
 #pragma warning restore CS0618
 ```
 
 - `Seed(s)` records the seed for the next `Reset()`; `Reset()` drops the info.
-- `Step` reports `terminated || truncated` as `Done` and, when a time limit ended the episode, sets
-  `Information["TimeLimit.truncated"]`, as gym 0.21 did. The reward stays a `double`.
+- `Step` reports `terminated || truncated` as `Done`. On the last step, `Information["TimeLimit.truncated"]`
+  is true only when the episode was truncated without termination. The reward stays a `double`.
 - `Render(mode)` accepts only the mode the env was built with, and returns an `Image` for `rgb_array`.
 - The 0.2 vector types, `IVecEnv`, `VecEnv`, `DummyVecEnv` and `VecEnvWrapper`, are in `Gym.Legacy` too, over
   `ILegacyEnv`.

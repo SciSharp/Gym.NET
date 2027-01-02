@@ -15,11 +15,13 @@ on:
     paths:
       - "src/**"
       - "docs/**"
+      - "tools/docs/**"
       - ".github/workflows/docs.yml"
   pull_request:
     paths:
       - "src/**"
       - "docs/**"
+      - "tools/docs/**"
       - ".github/workflows/docs.yml"
   workflow_dispatch:
 
@@ -36,6 +38,8 @@ env:
   DOTNET_NOLOGO: "1"
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
   AVALONIA_TELEMETRY_OPTOUT: "1"
+  # DocFX runs dotnet restore separately before reading the WinForms project on Ubuntu.
+  EnableWindowsTargeting: "true"
 
 jobs:
   build:
@@ -69,6 +73,9 @@ jobs:
       # published site counts visits: local builds and previews carry no tag.
       - name: Build
         run: docfx docs/docfx.json -m _googleAnalyticsTagId=G-6G28MVFM6X
+
+      - name: Check rendered links and gallery targets
+        run: python3 tools/docs/check_site.py
 
       - uses: actions/upload-pages-artifact@v3
         with:

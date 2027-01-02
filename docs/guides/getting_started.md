@@ -3,19 +3,24 @@
 [Documentation index](../README.md)
 
 Gym.NET's API is Gymnasium's, spelled in C#: `gymnasium.make("CartPole-v1")` is `Gymnasium.Make("CartPole-v1")`,
-`env.reset(seed=42)` is `env.Reset(seed: 42)`, and an env built with the same seed and fed the same actions returns
-the same numbers as Gymnasium's. Every sample on this page compiles and runs as shown, warning-free. The built-in ids
-are also constants, so the compiler checks them and the IDE lists them: `Gymnasium.Make(Gymnasium.Envs.CartPoleV1)`
-(DR-88).
+`env.reset(seed=42)` is `env.Reset(seed: 42)`. The [parity tests](../architecture.md#how-parity-is-tested)
+compare seeded runs with Gymnasium 1.4.0 on the reference platform. You can also use a built-in constant such as
+`Gymnasium.Make(Gymnasium.Envs.CartPoleV1)` (DR-88).
 
 ## Install
 
+Create a console project with the .NET 8, 10 or 11 SDK. In the project folder, install the environment package.
+It includes the core API as a dependency.
+
 ```sh
-dotnet add package Gym.NET.Environments        # the environments and Gym.NET's core
-dotnet add package Gym.NET.Rendering.Avalonia  # only for render_mode "human"
+dotnet add package Gym.NET.Environments --version 1.0.1
 ```
 
-The package registers its environment ids before your `Main` runs (a C# module initializer the package adds to your
+For the Avalonia window example, also install `Gym.NET.Rendering.Avalonia` 1.0.1. The Windows Forms alternative
+uses `Gym.NET.Rendering.WinForm` and a Windows target such as `net10.0-windows`. For the Python examples here,
+install `gymnasium[classic-control]==1.4.0`.
+
+Gym.NET.Environments registers its environment ids before your `Main` runs (a C# module initializer the package adds to your
 project), so `Gymnasium.Make` works with no set-up call. F# and Visual Basic projects call
 `Gym.Environments.GymEnvironments.Register()` once instead.
 
@@ -74,8 +79,9 @@ print(f"Episode return: {episode_return}")   # Episode return: 30.0
 
 ---
 
-The later samples also use `System.Collections.Generic`, `Gym.Envs.Registration`, `Gym.Observations`, `Gym.Spaces`,
-`Gym.Wrappers`, `Gym.Vector`, `Gym.Environments.Envs.Classic` and `Gym.Rendering.Avalonia`.
+Use the later snippets individually with the imports above. The C# snippets also use `System.Collections.Generic`,
+`Gym.Envs.Registration`, `Gym.Observations`, `Gym.Spaces`, `Gym.Wrappers`, `Gym.Vector` and
+`Gym.Environments.Envs.Classic`. The window example adds `Gym.Rendering.Avalonia`.
 
 - `Reset(seed, options)` returns a `ResetResult<TObs>`, `(Observation, Info)`.
 - `Step(action)` returns a `StepResult<TObs>`, `(Observation, Reward, Terminated, Truncated, Info)`. `Terminated`
@@ -109,7 +115,7 @@ for (int episode = 0; episode < 3; episode++)
 
 [NDScoped]   // every array this call builds and does not return is released when it returns
 static double RunEpisode(Env<NDArray, NDArray> env, int seed) {
-    env.Reset(seed: seed);
+    using ResetResult<NDArray> reset = env.Reset(seed: seed);
     double episodeReturn = 0;
     while (true) {
         (_, double reward, bool terminated, bool truncated, _)
@@ -217,12 +223,20 @@ print(observation, step[1])
 | Acrobot-v1 | `AcrobotEnv` | `NDArray` float32 `(6,)` | `NDArray` 0-d int64, `Discrete(3)` |
 | phys2d/CartPole-v0, phys2d/CartPole-v1 | `CartPoleJaxEnv` (over `CartPoleFunctional`); `MakeVec` builds `CartPoleJaxVectorEnv` | `NDArray` float32 `(4,)` | `NDArray` 0-d int64, `Discrete(2)` |
 | phys2d/Pendulum-v0 | `PendulumJaxEnv` (over `PendulumFunctional`); `MakeVec` builds `PendulumJaxVectorEnv` | `NDArray` float32 `(3,)` | `NDArray` float32 `(1,)`, `Box(-2, 2)` |
+| LunarLander-v3, LunarLanderContinuous-v3 | `LunarLanderEnv` | `NDArray` float32 `(8,)` | `Discrete(4)` or float32 `(2,)` |
+| BipedalWalker-v3, BipedalWalkerHardcore-v3 | `BipedalWalkerEnv` | `NDArray` float32 `(24,)` | `NDArray` float32 `(4,)` |
+| CarRacing-v3 | `CarRacingEnv` | `NDArray` uint8 `(96, 96, 3)` | `NDArray` float32 `(3,)` by default, `Discrete(5)` with `continuous: false` |
 | FrozenLake-v1, FrozenLake8x8-v1 | `FrozenLakeEnv` | `NDArray` 0-d int64 (the cell) | `NDArray` 0-d int64, `Discrete(4)` |
 | CliffWalking-v1, CliffWalkingSlippery-v1 | `CliffWalkingEnv` | `NDArray` 0-d int64 | `NDArray` 0-d int64, `Discrete(4)` |
 | Taxi-v4 | `TaxiEnv` | `NDArray` 0-d int64 (the encoded state) | `NDArray` 0-d int64, `Discrete(6)` |
 | Blackjack-v1 | `BlackjackEnv` | `object?[]`, Python's tuple `(player sum, dealer card, usable ace)`; `BlackjackObservation` reads it by name | `NDArray` 0-d int64, `Discrete(2)` |
 | tabular/Blackjack-v0 | `BlackJackJaxEnv` (over `BlackjackFunctional`) | `NDArray` int32 `(3,)`: player sum, dealer card, usable ace | `NDArray` 0-d int64, `Discrete(2)` |
 | tabular/CliffWalking-v0 | `CliffWalkingJaxEnv` (over `CliffWalkingFunctional`) | `NDArray` int32 `(1,)` (the cell) | `NDArray` int32 `(1,)`, `Box(0, 3, (1,), int32)` |
+
+The [MuJoCo manuals](../environments/index.md) cover eleven tasks. Their observations are float64 arrays and their
+actions are float32 arrays. Check the version before choosing a shape. For example, [Ant](../environments/mujoco/ant.md)
+returns 105 values by default in v5 and 27 in v4. [Pusher-v4](../environments/mujoco/pusher.md#v4) raises `ImportError`
+on MuJoCo 4.0.0. Use `Pusher-v5`.
 
 A discrete action or observation is a 0-d int64 `NDArray`, the shape NumPy gives `Discrete.sample()`. `Gymnasium.PprintRegistry()`
 prints every id; `Gymnasium.Spec(id)` returns its `EnvSpec`:
@@ -300,8 +314,10 @@ using NDArray point = box.Sample();                  // float32 (3,), the values
 bool inside = box.Contains(point);                   // true
 var discrete = new Discrete(4, seed: 0);
 using NDArray choice = discrete.Sample();            // a 0-d int64 array
-var tuple = new Gym.Spaces.Tuple(new Space[] { discrete, box }, seed: 0);
-object?[] sample = tuple.Sample();                   // Python's tuple: object?[] { NDArray, NDArray }
+using var tuple = new Gym.Spaces.Tuple(new Space[] { discrete, box }, seed: 0);
+object?[] sample = tuple.Sample();
+using var sampledChoice = (NDArray)sample[0]!;
+using var sampledPoint = (NDArray)sample[1]!;
 Console.WriteLine($"{box} {inside} {discrete} {tuple}");   // Box(-1.0, 1.0, (3,), float32) True Discrete(4) Tuple(Discrete(4), Box(...))
 ```
 
@@ -325,7 +341,7 @@ print(box, inside, discrete, tuple_space)   # Box(-1.0, 1.0, (3,), float32) True
 
 All ten of Gymnasium's spaces are in `Gym.Spaces`: `Box`, `Discrete`, `MultiBinary`, `MultiDiscrete`, `Tuple` (samples
 are `object?[]`), `Dict` (samples are `Info`), `Text` (strings), `Sequence`, `Graph` (`GraphInstance`) and `OneOf`.
-`SpaceUtils` holds `flatdim`, `flatten_space`, `flatten` and `unflatten`. Spaces own unmanaged memory (their bounds and
+`SpaceUtils` provides `Flatdim`, `FlattenSpace`, `Flatten` and `Unflatten`. Spaces own unmanaged memory (their bounds and
 generators): dispose the ones you build yourself; an env disposes its own.
 
 The static class `Spaces` is the `gymnasium.spaces` module: with `using Gym.Spaces;`, `Spaces.Discrete(4, seed: 0)`
@@ -348,7 +364,7 @@ strings as constants (`RenderModes.RgbArray` is `"rgb_array"`) and converts (`Re
 `RenderMode.RgbArray`, or `null` for a mode the enum does not list).
 
 - `rgb_array`: `Render()` returns `RenderResult.Rgb`, whose `Frame` is a `(height, width, 3)` uint8 array with the
-  pixels Gymnasium's env draws. `(NDArray)result` reads that frame directly (the result's own array: it lives until
+  rendered RGB pixels. `(NDArray)result` reads that frame directly (the result's own array: it lives until
   the result is disposed), and `(Image)result` gives a new ImageSharp image to save or show.
 
   # [C#](#tab/csharp)
@@ -371,7 +387,7 @@ strings as constants (`RenderModes.RgbArray` is `"rgb_array"`) and converts (`Re
   print(frame.shape)   # (400, 600, 3), uint8: the pixels Gymnasium's CartPole draws
   ```
 
-- `ansi` (toy_text): `Render()` returns `RenderResult.Ansi` with the text Gymnasium prints, escape codes included.
+- `ansi` (FrozenLake, CliffWalking and Taxi): `Render()` returns `RenderResult.Ansi` with the text Gymnasium prints, escape codes included.
 
   # [C#](#tab/csharp)
 
@@ -392,7 +408,7 @@ strings as constants (`RenderModes.RgbArray` is `"rgb_array"`) and converts (`Re
   print(text)   # the 4x4 map, the agent's cell highlighted
   ```
 
-- `human`: every `Reset` and `Step` draws into a window, paced at `Metadata["render_fps"]`, and `Render()` returns
+- `human` draws into a window on `Reset` and `Step`. For CartPole, `Metadata["render_fps"]` sets the pace and `Render()` returns
   `RenderResult.None`. Set the window type once, at start-up, or pass it to `Make`; without either, the first frame
   raises `DependencyNotInstalled`, as Gymnasium does without pygame.
 
@@ -605,10 +621,11 @@ print(observations.shape, rewards.dtype.name, terminations.dtype.name)   # (8, 4
 
 ## Arrays belong to the caller
 
-Observations, rewards, actions and frames are NumSharp arrays in unmanaged memory. What an env or a space returns is
-yours: dispose it when done (`using`, or `Dispose()` when the next one replaces it), and dispose the arrays you create.
-Arrays you drop are reclaimed by the garbage collector eventually, and NumSharp's analyzer, which comes with the
-packages, warns about them (`NDW012`). The samples above dispose everything and build without a warning.
+NumSharp arrays use unmanaged memory. A single step returns a `double` reward and two `bool` flags. A vector step
+returns arrays for all three. Observations and actions depend on the space and may contain arrays inside a tuple
+or dictionary. Dispose the result after its last use, or dispose the individual arrays you take ownership of.
+The `Tuple` in the spaces example disposes its child spaces. Its samples belong to you.
+NumSharp's analyzer can warn about dropped arrays (`NDW012`).
 
 ## The pre-0.26 API
 

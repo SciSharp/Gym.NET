@@ -24,7 +24,7 @@ description: Move the fingertip of a two-joint robot arm onto a target placed at
 <tr><td>Make</td><td><code>Gymnasium.Make(<wbr>"Reacher-v5")</code></td></tr>
 <tr><td>Class</td><td><a href="xref:Gym.Environments.Envs.MuJoCo.ReacherEnvV5"><code>ReacherEnvV5</code></a>, options <a href="xref:Gym.Environments.Envs.MuJoCo.ReacherEnvV5Options"><code>ReacherEnvV5Options</code></a>, info <a href="xref:Gym.Environments.Envs.MuJoCo.ReacherInfoV5"><code>ReacherInfoV5</code></a></td></tr>
 <tr><td>Vector env</td><td>none of its own: <code>MakeVec</code> builds sync or async</td></tr>
-<tr><td>Parity</td><td><span class="gn-badge gn-badge-ok">physics bit for bit</span><span class="gn-badge gn-badge-warn">frames: 1 pixel in 230,400 differs</span><br>with Gymnasium 1.4.0 on MuJoCo 4.0.0</td></tr>
+<tr><td>Parity</td><td><span class="gn-badge gn-badge-ok">physics bit for bit</span><span class="gn-badge gn-badge-warn">RGB at reset: 1 pixel in 230,400 differs</span><br>with Gymnasium 1.4.0 on MuJoCo 4.0.0</td></tr>
 <tr><td>Gymnasium</td><td><a href="https://gymnasium.farama.org/v1.4.0/environments/mujoco/reacher/">Reacher</a> in Gymnasium 1.4.0's docs</td></tr>
 </table>
 </aside>
@@ -417,7 +417,7 @@ Gymnasium 1.4.0 runs inside the test process, MuJoCo 4.0.0 under it, and both ar
 | Episodes | sampled episodes of both versions from several seeds, three in a row in one env, every observation, reward, flag and info value with its NumPy type | ✓ bit for bit |
 | Arguments | Gymnasium's keyword variants (the two reward weights, another frame skip) | ✓ bit for bit |
 | Actions | every form of action NumPy takes or refuses, with Gymnasium's messages | ✓ same values, same messages |
-| Frames | `rgb_array` and `depth_array` frames against Gymnasium's on the reference GPU, within a measured baseline | 1 of 230,400 pixels differs |
+| Frames | `Reacher-v5` at reset, 480×480, [reference GPU baseline](https://github.com/SciSharp/Gym.NET/blob/master/tests/Gym.Tests.Parity/Baselines/mujoco_frames.json) | 1 differing RGB pixels, 461 differing depth values |
 | Spaces, metadata, `make`'s stack, the window | both spaces; the metadata; `make`'s stacks and warnings; the human window's controls and overlay | ✓ |
 
 The tests: [MujocoLiveParityTests](https://github.com/SciSharp/Gym.NET/blob/master/tests/Gym.Tests.Parity/Tests/Envs/MujocoLiveParityTests.cs),

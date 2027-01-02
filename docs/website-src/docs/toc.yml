@@ -17,6 +17,8 @@
   items:
   - name: Architecture
     href: ../../architecture.md
+  - name: Release notes 1.0.1
+    href: ../../releases/RELEASE_1.0.1.md
   - name: Release notes 1.0.0
     href: ../../releases/RELEASE_1.0.0.md
   - name: Example - CartPole

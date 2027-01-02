@@ -1,6 +1,6 @@
 ---
 title: Inverted Double Pendulum
-description: Keep two poles, stacked one on the other, balanced upright on a cart that slides along a rail. InvertedDoublePendulum-v5 and InvertedDoublePendulum-v4 in Gym.NET, on Gym.NET's own MuJoCo engine, bit for bit with MuJoCo 4.0.0 and its frames pixel for pixel, as Gymnasium 1.4.0 defines them.
+description: Keep two poles, stacked one on the other, balanced upright on a cart that slides along a rail. InvertedDoublePendulum-v5 and InvertedDoublePendulum-v4 in Gym.NET, on Gym.NET's own MuJoCo engine, bit for bit with MuJoCo 4.0.0 on the reference machine, as Gymnasium 1.4.0 defines them.
 ---
 
 <h1 class="visually-hidden">Inverted Double Pendulum</h1>
@@ -9,7 +9,7 @@ description: Keep two poles, stacked one on the other, balanced upright on a car
 <canvas class="gn-pixel" data-text="MUJOCO  1 ACTION  9 OBSERVATIONS" data-scale="2" data-color="#f8b800"></canvas>
 </div>
 
-<p class="gn-env-lead">Keep two poles, the second hinged on top of the first, balanced upright on a cart that slides along a 2 m rail, pushing only the cart. The physics is MuJoCo's, run in Gym.NET's own engine, written from scratch in C# and bit for bit with MuJoCo 4.0.0, and Gym.NET draws its frames pixel for pixel as Gymnasium does.</p>
+<p class="gn-env-lead">Keep two poles, the second hinged on top of the first, balanced upright on a cart that slides along a 2 m rail, pushing only the cart. In the reference tests, Gym.NET's C# engine matches MuJoCo 4.0.0 bit for bit on the physics and pixel for pixel on the RGB frames.</p>
 
 <aside class="gn-infobox" aria-label="Inverted Double Pendulum at a glance">
 <video src="media/InvertedDoublePendulum-v5.episode.mp4" poster="media/InvertedDoublePendulum-v5.figure.png" autoplay muted loop playsinline disablepictureinpicture disableremoteplayback aria-label="InvertedDoublePendulum-v5, seed 0: Farama's SAC expert keeps both poles up for all 1,000 steps"></video>
@@ -18,13 +18,13 @@ description: Keep two poles, stacked one on the other, balanced upright on a car
 <tr><td>Ids</td><td><code>InvertedDoublePendulum-v5</code> 1,000 steps<br><code>InvertedDoublePendulum-v4</code> 1,000 steps</td></tr>
 <tr><td>Action space</td><td><code>Box(-1.0, 1.0, (1,), float32)</code></td></tr>
 <tr><td>Observation space</td><td><code>Box(-inf, inf, (9,), float64)</code></td></tr>
-<tr><td>Reward</td><td>10 a step while the tip is above 1 m, less its squared distance from a point 2 m up and a speed penalty · solved at 9,100</td></tr>
+<tr><td>Reward</td><td>10 a step while the tip is above 1 m, less a weighted squared distance from a point 2 m up and a speed penalty · solved at 9,100</td></tr>
 <tr><td>Physics</td><td>MuJoCo 4.0.0 in Gym.NET's own engine, bit for bit: 5 Runge-Kutta steps of 0.01 s per env step</td></tr>
 <tr><td>Render modes</td><td><code>human</code>, <code>rgb_array</code>, <code>depth_array</code>, <code>rgbd_tuple</code> · 480×480 · 20 fps</td></tr>
 <tr><td>Make</td><td><code>Gymnasium.Make(<wbr>"InvertedDouble<wbr>Pendulum-v5")</code></td></tr>
 <tr><td>Class</td><td><a href="xref:Gym.Environments.Envs.MuJoCo.InvertedDoublePendulumEnvV5"><code>InvertedDouble<wbr>PendulumEnvV5</code></a>, options <a href="xref:Gym.Environments.Envs.MuJoCo.InvertedDoublePendulumEnvV5Options"><code>InvertedDouble<wbr>PendulumEnvV5Options</code></a>, info <a href="xref:Gym.Environments.Envs.MuJoCo.InvertedDoublePendulumInfoV5"><code>InvertedDouble<wbr>PendulumInfoV5</code></a></td></tr>
 <tr><td>Vector env</td><td>none of its own: <code>MakeVec</code> builds sync or async</td></tr>
-<tr><td>Parity</td><td><span class="gn-badge gn-badge-ok">physics bit for bit</span><span class="gn-badge gn-badge-ok">frames pixel for pixel</span><br>with Gymnasium 1.4.0 on MuJoCo 4.0.0</td></tr>
+<tr><td>Parity</td><td><span class="gn-badge gn-badge-ok">physics bit for bit</span><span class="gn-badge gn-badge-ok">RGB at reset: exact</span><br>with Gymnasium 1.4.0 on MuJoCo 4.0.0</td></tr>
 <tr><td>Gymnasium</td><td><a href="https://gymnasium.farama.org/v1.4.0/environments/mujoco/inverted_double_pendulum/">Inverted Double Pendulum</a> in Gymnasium 1.4.0's docs</td></tr>
 </table>
 </aside>
@@ -42,7 +42,7 @@ resting point: from the exact upright pose, with no push at all, the poles fall 
 they stand all 1,000 steps. The env builds on A. Barto, R. Sutton and C. Anderson's cart-pole, and Gymnasium keeps it
 among its MuJoCo tasks. Gym.NET runs it on its own MuJoCo engine, a C# reimplementation of MuJoCo 4.0.0 that computes
 every float of every step as MuJoCo does on the reference machine, so the episodes are Gymnasium's, value for value;
-for this model Gym.NET's software drawing of MuJoCo's frames also matches Gymnasium's (see
+for this model the tested RGB frames also match Gymnasium's (see
 [Parity](#parity-with-gymnasium)).
 
 ## Quick start
@@ -422,15 +422,15 @@ Gymnasium 1.4.0 runs inside the test process, MuJoCo 4.0.0 under it, and both ar
 | Episodes | sampled episodes of both versions from several seeds, three in a row in one env through their falls, every observation, reward, flag and info value with its NumPy type | ✓ bit for bit |
 | Arguments | Gymnasium's keyword variants (another healthy reward with more starting noise) | ✓ bit for bit |
 | Actions | every form of action NumPy takes or refuses, with Gymnasium's messages | ✓ same values, same messages |
-| Frames | `rgb_array` and `depth_array` frames against Gymnasium's on the reference GPU, at the reset and after the steps | ✓ RGB pixel for pixel; depth within a measured baseline |
+| Frames | `InvertedDoublePendulum-v5` at reset, 480×480, [reference GPU baseline](https://github.com/SciSharp/Gym.NET/blob/master/tests/Gym.Tests.Parity/Baselines/mujoco_frames.json) | 0 differing RGB pixels, 2 differing depth values |
 | Spaces, metadata, `make`'s stack, the window | both spaces; the metadata; `make`'s stacks and warnings; the human window's controls and overlay | ✓ |
 
 The tests: [MujocoLiveParityTests](https://github.com/SciSharp/Gym.NET/blob/master/tests/Gym.Tests.Parity/Tests/Envs/MujocoLiveParityTests.cs),
 [MujocoFrameLiveParityTests](https://github.com/SciSharp/Gym.NET/blob/master/tests/Gym.Tests.Parity/Tests/Envs/MujocoFrameLiveParityTests.cs),
 [MujocoWindowLiveParityTests](https://github.com/SciSharp/Gym.NET/blob/master/tests/Gym.Tests.Parity/Tests/Envs/MujocoWindowLiveParityTests.cs).
 Bit for bit holds on the reference machine, an x64 CPU with FMA: the engine calls the platform's math functions, whose
-last bits differ on a CPU without FMA. The frames are Gym.NET's own drawing of MuJoCo's renderer, and for this model the
-frame cells (v4 and v5) record 0 differing pixels, so the gate holds them to equality; the figure above, at another
+last bits differ on a CPU without FMA. Gym.NET draws the frames in software. For this model, the
+RGB tests (v4 and v5) record 0 differing pixels, so the gate holds them to equality; the figure above, at another
 view, is equal too (DR-98 traced every clip-space triangle of this model to the GPU's bits).
 
 ## Performance
@@ -464,7 +464,8 @@ view, is equal too (DR-98 traced every clip-space triangle of this model to the 
 | v2 | mujoco-py 1.50; now raises `ImportError` in Gymnasium (mujoco-py), and in Gym.NET |
 | v1 | Episodes of 1,000 steps |
 | v0 | The first release |
-| Gym.NET 1.0.0 | New: Gymnasium 1.4.0's InvertedDoublePendulum-v5 and InvertedDoublePendulum-v4 on Gym.NET's own MuJoCo engine, bit for bit and their frames pixel for pixel; 0.2.0 had no MuJoCo |
+| Gym.NET 1.0.1 | The v4 and v5 RGB frames in the reference tests now match Gymnasium pixel for pixel |
+| Gym.NET 1.0.0 | New: Gymnasium 1.4.0's InvertedDoublePendulum-v5 and InvertedDoublePendulum-v4 on Gym.NET's own MuJoCo engine, bit for bit on the reference CPU. 0.2.0 had no MuJoCo |
 
 ## References
 

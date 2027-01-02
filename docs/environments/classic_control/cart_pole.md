@@ -172,11 +172,11 @@ The space is twice as wide as an episode allows, so the observation on the termi
 
 ## Rewards
 
-+1 for every step, the step that ends the episode included: the return is the number of steps the pole stayed up. A
-perfect CartPole-v1 episode returns 500; the registry counts 475 as solved (195 for v0).
+Each step pays +1, including the step that takes the pole or cart out of bounds. The return is the number of
+steps taken. A full CartPole-v1 episode returns 500. The registered threshold is 475 for v1 and 195 for v0.
 
-With `sutton_barto_reward: true` the reward is the original paper's: 0 for every step and −1 for the step that ends it,
-so the best return is 0. Stepping past the end without a reset returns 0 (−1 with Sutton and Barto's reward) and warns
+With `sutton_barto_reward: true`, leaving the allowed angle or position costs −1. Other steps pay 0, including
+a step that hits only the time limit. The best return is 0. Stepping past the end without a reset returns 0 (−1 with Sutton and Barto's reward) and warns
 once, as Gymnasium does.
 
 ## Starting state

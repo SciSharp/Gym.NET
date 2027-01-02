@@ -5,11 +5,15 @@ _disableAffix: true
 
 # Environments
 
-Gym.NET registers 44 environment ids in six families: classic control, phys2d (Gymnasium's JAX classic control,
-`phys2d/CartPole-v0`, `phys2d/CartPole-v1` and `phys2d/Pendulum-v0`, with XLA's float32 programs written in C#), Box2D,
-toy text, MuJoCo and tabular (Gymnasium's two JAX envs, `tabular/Blackjack-v0` and `tabular/CliffWalking-v0`, with JAX's
-part written in C#). The gallery plays 24 of them as the showreel recorded them. Select a cartridge to watch it on the
-screen with the episode's seed, steps and return and how to play it; READ THE MANUAL opens the env's page, which the
-sidebar also lists by family.
+The 23 manuals cover classic control, Box2D, toy text and MuJoCo. The gallery plays 24 recorded episodes.
+Select a cartridge to see its seed, step count and return. **Read the manual** opens the corresponding page.
+
+Gym.NET 1.0.1 registers 44 ids backed by environment classes. Of these, 43 run on the bundled engines.
+[Pusher-v4](mujoco/pusher.md#v4) raises `ImportError` with MuJoCo 4.0.0. Use `Pusher-v5` instead.
+Another 19 [compatibility registrations](../guides/getting_started.md#typed-and-untyped) reproduce Gymnasium's import errors.
+
+Two more families have API references. [Phys2d](xref:Gym.Environments.Envs.Phys2d) includes `phys2d/CartPole-v0`,
+`phys2d/CartPole-v1` and `phys2d/Pendulum-v0`. [Tabular](xref:Gym.Environments.Envs.Tabular) includes
+`tabular/Blackjack-v0` and `tabular/CliffWalking-v0`. Both implement Gymnasium's JAX environments in C#.
 
 [!INCLUDE [The environment gallery](../website-src/includes/arcade.md)]

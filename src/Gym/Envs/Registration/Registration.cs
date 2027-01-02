@@ -103,7 +103,7 @@ namespace Gym.Envs.Registration {
         ///     Creates a spec; the namespace, name and version are parsed from <paramref name="id"/>, as
         ///     <c>__post_init__</c> does.
         /// </summary>
-        /// <param name="id">The id <c>make</c> takes: <c>[namespace/](env-name)[-v(version)]</c>, for example <c>"CartPole-v1"</c>.</param>
+        /// <param name="id">The id <c>make</c> takes: <c>[namespace/]name[-vN]</c>, for example <c>"CartPole-v1"</c>.</param>
         /// <param name="entryPoint">
         ///     The env's location, a <c>"Namespace:Class"</c> string, or an <see cref="EnvCreator"/>; <see langword="null"/> when
         ///     the spec only describes an env.
@@ -134,7 +134,7 @@ namespace Gym.Envs.Registration {
             (Namespace, Name, Version) = EnvRegistry.ParseEnvId(id);
         }
 
-        /// <summary>The id, <c>[namespace/](env-name)[-v(version)]</c>.</summary>
+        /// <summary>The id, <c>[namespace/]name[-vN]</c>.</summary>
         public string Id { get; set; }
 
         /// <summary>A <c>"Namespace:Class"</c> string, an <see cref="EnvCreator"/>, or <see langword="null"/>.</summary>
@@ -434,7 +434,7 @@ namespace Gym.Envs.Registration {
     /// <remarks>Reference: <see href="https://github.com/Farama-Foundation/Gymnasium/blob/8ba8c3a63bb4e000b7f33923f43d292acac07be1/gymnasium/envs/registration.py">gymnasium/envs/registration.py</see>.</remarks>
     public static partial class EnvRegistry {
         /// <summary>
-        ///     The id grammar, <c>[namespace/](env-name)[-v(version)]</c>, matched against the whole id (Python's
+        ///     The id grammar, <c>[namespace/]name[-vN]</c>, matched against the whole id (Python's
         ///     <c>fullmatch</c>, hence <c>\A</c>/<c>\z</c> rather than <c>$</c>, which would also match before a final newline).
         /// </summary>
         /// <remarks>
@@ -451,8 +451,8 @@ namespace Gym.Envs.Registration {
         /// <returns>The namespace (or <see langword="null"/>), the name, and the version (or <see langword="null"/>).</returns>
         /// <exception cref="ArgumentNullException">Thrown when <paramref name="envId"/> is <see langword="null"/>.</exception>
         /// <exception cref="Error">
-        ///     Thrown when the id does not match, with Gymnasium's message: <c>Malformed environment ID: {env_id}. (Currently
-        ///     all IDs must be of the form [namespace/](env-name)-v(version). (namespace is optional))</c>.
+        ///     Thrown for a malformed environment id. The namespace and numeric version suffix
+        ///     are both optional.
         /// </exception>
         /// <exception cref="OverflowException">Thrown for a version beyond <see langword="long"/>, which Python's unbounded int would hold.</exception>
         /// <remarks>Reference: <see href="https://github.com/Farama-Foundation/Gymnasium/blob/8ba8c3a63bb4e000b7f33923f43d292acac07be1/gymnasium/envs/registration.py#L258">gymnasium/envs/registration.py</see>.</remarks>

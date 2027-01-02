@@ -24,7 +24,7 @@ description: Make a planar two-legged cheetah run forward as fast as it can with
 <tr><td>Make</td><td><code>Gymnasium.Make(<wbr>"HalfCheetah-v5")</code></td></tr>
 <tr><td>Class</td><td><a href="xref:Gym.Environments.Envs.MuJoCo.HalfCheetahEnvV5"><code>HalfCheetahEnvV5</code></a>, options <a href="xref:Gym.Environments.Envs.MuJoCo.HalfCheetahEnvV5Options"><code>HalfCheetahEnvV5Options</code></a>, info <a href="xref:Gym.Environments.Envs.MuJoCo.HalfCheetahInfoV5"><code>HalfCheetahInfoV5</code></a></td></tr>
 <tr><td>Vector env</td><td>none of its own: <code>MakeVec</code> builds sync or async</td></tr>
-<tr><td>Parity</td><td><span class="gn-badge gn-badge-ok">physics bit for bit</span><span class="gn-badge gn-badge-warn">frames: 1.8% of pixels a level off</span><br>with Gymnasium 1.4.0 on MuJoCo 4.0.0</td></tr>
+<tr><td>Parity</td><td><span class="gn-badge gn-badge-ok">physics bit for bit</span><span class="gn-badge gn-badge-warn">RGB at reset: 1.8% of pixels differ</span><br>with Gymnasium 1.4.0 on MuJoCo 4.0.0</td></tr>
 <tr><td>Gymnasium</td><td><a href="https://gymnasium.farama.org/v1.4.0/environments/mujoco/half_cheetah/">Half Cheetah</a> in Gymnasium 1.4.0's docs</td></tr>
 </table>
 </aside>
@@ -445,7 +445,7 @@ Gymnasium 1.4.0 runs inside the test process, MuJoCo 4.0.0 under it, and both ar
 | Arguments | Gymnasium's keyword variants: the x in the observation, other weights and noise, another frame skip | ✓ bit for bit |
 | Actions | every form of action NumPy takes or refuses, with Gymnasium's messages | ✓ same values, same messages |
 | The engine | 50 traces of `mj_step`'s state against MuJoCo's own, step by step (`tools/parity/mujoco/halfcheetah_poc`) | ✓ bit for bit |
-| Frames | `rgb_array` and `depth_array` frames against Gymnasium's on the reference GPU, within a measured baseline | 4,191 of 230,400 pixels differ, by one to three levels |
+| Frames | `HalfCheetah-v5` at reset, 480×480, [reference GPU baseline](https://github.com/SciSharp/Gym.NET/blob/master/tests/Gym.Tests.Parity/Baselines/mujoco_frames.json) | 4,191 differing RGB pixels, 855 differing depth values |
 | Spaces, metadata, `make`'s stack, the window | both spaces; the metadata; `make`'s stacks and warnings; the human window's controls and overlay | ✓ |
 
 The tests: [MujocoLiveParityTests](https://github.com/SciSharp/Gym.NET/blob/master/tests/Gym.Tests.Parity/Tests/Envs/MujocoLiveParityTests.cs),
@@ -453,9 +453,8 @@ The tests: [MujocoLiveParityTests](https://github.com/SciSharp/Gym.NET/blob/mast
 [MujocoWindowLiveParityTests](https://github.com/SciSharp/Gym.NET/blob/master/tests/Gym.Tests.Parity/Tests/Envs/MujocoWindowLiveParityTests.cs).
 Bit for bit holds on the reference machine, an x64 CPU with FMA: the engine calls the platform's math functions, and on
 a CPU without FMA their last bits differ and a long episode drifts (this env's autopilot returns 5,895.8 instead of
-5,797.0 on a Xeon without FMA). The frames are Gym.NET's own drawing of MuJoCo's renderer: equal to Gymnasium's for the
-inverted pendulums, and for this model differing in about 1.8% of the pixels, almost all on the floor's checkers, by one
-to three levels of 255 (DR-98 is closing the gap family by family).
+5,797.0 on a Xeon without FMA). Gym.NET draws the frames in software. At reset, about 1.8% of the RGB pixels
+differ from the reference frame. The largest channel difference in that comparison is 7 levels out of 255.
 
 ## Performance
 

@@ -253,10 +253,11 @@ namespace Gym.Examples.Pendulum {
             Directory.Delete(scratch, recursive: true);
             File.WriteAllText(Path.Combine(folder, $"{Id}.episode.json"), JsonSerializer.Serialize(new {
                 id = Id, seed = DefaultSeed, steps = rows.Count, @return = total, fps = 30,
-                agent = "energy pumping, then a PD controller near the top (examples/Pendulum)",
+                agent = "energy pumping, then a PD controller near the top (examples/Pendulum)", action_dtype = "float32",
                 columns = new[] { "step", "theta", "theta_dot", "torque", "phase", "reward" },
-                // Five decimals keep the chart exact to the pixel at a fraction of the file size.
-                rows = rows.Select(r => r.Select(v => Math.Round(v, 5)).ToArray()).ToArray(),
+                // Round chart values only. Replaying even slightly rounded torques in open loop
+                // changes the trajectory once the controller has balanced the pendulum.
+                rows = rows.Select(r => r.Select((v, i) => i == 3 ? v : Math.Round(v, 5)).ToArray()).ToArray(),
                 final = final.Select(v => Math.Round(v, 5)).ToArray(),
             }) + "\n");
             return (rows.Count, total);

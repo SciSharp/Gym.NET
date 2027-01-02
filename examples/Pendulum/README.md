@@ -46,7 +46,7 @@ on the docs site (DR-112) into the folder, `docs/environments/classic_control/me
 | File | What it is |
 |---|---|
 | `Pendulum-v1.episode.mp4` | The whole episode, one frame per step at the env's 30 frames a second (201 frames: the reset and 200 steps), H.264 through Gymnasium's `RecordVideo` and `FfmpegVideoWriter` |
-| `Pendulum-v1.episode.json` | Every step: the angle from upright (`atan2` of the observation's sine and cosine) and the angular velocity the agent acted on, its torque, the controller's regime (0 pump, 1 brake, 2 hold) and the reward, for the page's anatomy chart; the state after the last step as `final` |
+| `Pendulum-v1.episode.json` | Every step: the angle from upright (`atan2` of the observation's sine and cosine) and the angular velocity the agent acted on, its exact float32 torque (`action_dtype`), the controller's regime (0 pump, 1 brake, 2 hold) and the reward, for the page's anatomy chart; the state after the last step as `final` |
 | `Pendulum-v1.figure.png`, `.figure.json` | The frame after 10 steps, the rod swinging up the right side under full torque, which the page annotates, and where its labels point: the pivot, the rod's end and the arrow's size, in the frame's pixels |
 
 ```

@@ -24,7 +24,7 @@ description: Make a humanoid robot lying on the floor stand up and stay standing
 <tr><td>Make</td><td><code>Gymnasium.Make(<wbr>"HumanoidStandup-v5")</code></td></tr>
 <tr><td>Class</td><td><a href="xref:Gym.Environments.Envs.MuJoCo.HumanoidStandupEnvV5"><code>HumanoidStandupEnvV5</code></a>, options <a href="xref:Gym.Environments.Envs.MuJoCo.HumanoidStandupEnvV5Options"><code>HumanoidStandupEnvV5Options</code></a>, info <a href="xref:Gym.Environments.Envs.MuJoCo.HumanoidStandupInfoV5"><code>HumanoidStandupInfoV5</code></a></td></tr>
 <tr><td>Vector env</td><td>none of its own: <code>MakeVec</code> builds sync or async</td></tr>
-<tr><td>Parity</td><td><span class="gn-badge gn-badge-ok">physics bit for bit</span><span class="gn-badge gn-badge-warn">frames: 15% of pixels differ</span><br>with Gymnasium 1.4.0 on MuJoCo 4.0.0</td></tr>
+<tr><td>Parity</td><td><span class="gn-badge gn-badge-ok">physics bit for bit</span><span class="gn-badge gn-badge-warn">RGB at reset: 15% of pixels differ</span><br>with Gymnasium 1.4.0 on MuJoCo 4.0.0</td></tr>
 <tr><td>Gymnasium</td><td><a href="https://gymnasium.farama.org/v1.4.0/environments/mujoco/humanoid_standup/">Humanoid Standup</a> in Gymnasium 1.4.0's docs</td></tr>
 </table>
 </aside>
@@ -478,7 +478,7 @@ Gymnasium 1.4.0 runs inside the test process, MuJoCo 4.0.0 under it, and both ar
 | Episodes | sampled episodes of both versions from several seeds, three in a row in one env, every observation (the four blocks included), reward, flag and info value with its NumPy type | ✓ bit for bit |
 | Arguments | Gymnasium's keyword variants (the impact cost's weight and range, the inertias out of the observation, the positions in it) | ✓ bit for bit |
 | Actions | every form of action NumPy takes or refuses, with Gymnasium's messages | ✓ same values, same messages |
-| Frames | `rgb_array` and `depth_array` frames against Gymnasium's on the reference GPU, within a measured baseline | 34,504 of 230,400 pixels differ |
+| Frames | `HumanoidStandup-v5` at reset, 480×480, [reference GPU baseline](https://github.com/SciSharp/Gym.NET/blob/master/tests/Gym.Tests.Parity/Baselines/mujoco_frames.json) | 34,502 differing RGB pixels, 530 differing depth values |
 | Spaces, metadata, `make`'s stack, the window | both spaces; the metadata; `make`'s stacks and warnings; the human window's controls and overlay | ✓ |
 
 The tests: [MujocoLiveParityTests](https://github.com/SciSharp/Gym.NET/blob/master/tests/Gym.Tests.Parity/Tests/Envs/MujocoLiveParityTests.cs),

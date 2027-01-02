@@ -24,7 +24,7 @@ description: Make a four-legged robot run forward in three dimensions while keep
 <tr><td>Make</td><td><code>Gymnasium.Make(<wbr>"Ant-v5")</code></td></tr>
 <tr><td>Class</td><td><a href="xref:Gym.Environments.Envs.MuJoCo.AntEnvV5"><code>AntEnvV5</code></a>, options <a href="xref:Gym.Environments.Envs.MuJoCo.AntEnvV5Options"><code>AntEnvV5Options</code></a>, info <a href="xref:Gym.Environments.Envs.MuJoCo.AntInfoV5"><code>AntInfoV5</code></a></td></tr>
 <tr><td>Vector env</td><td>none of its own: <code>MakeVec</code> builds sync or async</td></tr>
-<tr><td>Parity</td><td><span class="gn-badge gn-badge-ok">physics bit for bit</span><span class="gn-badge gn-badge-warn">frames: 2.5% of pixels differ</span><br>with Gymnasium 1.4.0 on MuJoCo 4.0.0</td></tr>
+<tr><td>Parity</td><td><span class="gn-badge gn-badge-ok">physics bit for bit</span><span class="gn-badge gn-badge-warn">RGB at reset: 2.5% of pixels differ</span><br>with Gymnasium 1.4.0 on MuJoCo 4.0.0</td></tr>
 <tr><td>Gymnasium</td><td><a href="https://gymnasium.farama.org/v1.4.0/environments/mujoco/ant/">Ant</a> in Gymnasium 1.4.0's docs</td></tr>
 </table>
 </aside>
@@ -478,7 +478,7 @@ Gymnasium 1.4.0 runs inside the test process, MuJoCo 4.0.0 under it, and both ar
 | Episodes | sampled episodes of both versions from several seeds, three in a row in one env through their ends, every observation (the contact forces included), reward, flag and info value with its NumPy type | ✓ bit for bit |
 | Arguments | Gymnasium's keyword variants (the positions in the observation, the forces out of it, `use_contact_forces`, `main_body` by name and index, the contact cost's weight and clip, the healthy heights, no termination, another frame skip) | ✓ bit for bit |
 | Actions | every form of action NumPy takes or refuses, with Gymnasium's messages | ✓ same values, same messages |
-| Frames | `rgb_array` and `depth_array` frames against Gymnasium's on the reference GPU, within a measured baseline | 5,759 of 230,400 pixels differ |
+| Frames | `Ant-v5` at reset, 480×480, [reference GPU baseline](https://github.com/SciSharp/Gym.NET/blob/master/tests/Gym.Tests.Parity/Baselines/mujoco_frames.json) | 5,759 differing RGB pixels, 520 differing depth values |
 | Spaces, metadata, `make`'s stack, the window | both spaces; the metadata; `make`'s stacks and warnings; the human window's controls and overlay | ✓ |
 
 The tests: [MujocoLiveParityTests](https://github.com/SciSharp/Gym.NET/blob/master/tests/Gym.Tests.Parity/Tests/Envs/MujocoLiveParityTests.cs),
@@ -486,9 +486,8 @@ The tests: [MujocoLiveParityTests](https://github.com/SciSharp/Gym.NET/blob/mast
 [MujocoWindowLiveParityTests](https://github.com/SciSharp/Gym.NET/blob/master/tests/Gym.Tests.Parity/Tests/Envs/MujocoWindowLiveParityTests.cs).
 Bit for bit holds on the reference machine, an x64 CPU with FMA: the engine calls the platform's math functions, whose
 last bits differ on a CPU without FMA. The frames are Gym.NET's own drawing of MuJoCo's renderer: this model's differ in
-about 2.5% of the pixels, mostly by a level or two on the floor's checkers; Gymnasium's own frames of one state can
-differ between renders on the reference GPU for this model, by a few pixels, so "equal" means one of the frames it
-draws (DR-98).
+about 2.5% of the pixels, mostly by a level or two on the floor's checkers. The count depends on the
+state. At step 10 the reference test records 6,185 differing pixels.
 
 ## Performance
 

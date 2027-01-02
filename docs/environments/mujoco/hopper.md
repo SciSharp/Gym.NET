@@ -24,7 +24,7 @@ description: Make a one-legged planar robot hop forward without falling, with mo
 <tr><td>Make</td><td><code>Gymnasium.Make(<wbr>"Hopper-v5")</code></td></tr>
 <tr><td>Class</td><td><a href="xref:Gym.Environments.Envs.MuJoCo.HopperEnvV5"><code>HopperEnvV5</code></a>, options <a href="xref:Gym.Environments.Envs.MuJoCo.HopperEnvV5Options"><code>HopperEnvV5Options</code></a>, info <a href="xref:Gym.Environments.Envs.MuJoCo.HopperInfoV5"><code>HopperInfoV5</code></a></td></tr>
 <tr><td>Vector env</td><td>none of its own: <code>MakeVec</code> builds sync or async</td></tr>
-<tr><td>Parity</td><td><span class="gn-badge gn-badge-ok">physics bit for bit</span><span class="gn-badge gn-badge-warn">frames: 14% of pixels differ</span><br>with Gymnasium 1.4.0 on MuJoCo 4.0.0</td></tr>
+<tr><td>Parity</td><td><span class="gn-badge gn-badge-ok">physics bit for bit</span><span class="gn-badge gn-badge-warn">RGB at reset: 14% of pixels differ</span><br>with Gymnasium 1.4.0 on MuJoCo 4.0.0</td></tr>
 <tr><td>Gymnasium</td><td><a href="https://gymnasium.farama.org/v1.4.0/environments/mujoco/hopper/">Hopper</a> in Gymnasium 1.4.0's docs</td></tr>
 </table>
 </aside>
@@ -129,7 +129,8 @@ r_t = h\,[\text{healthy}] + w_f\,\frac{x_{t+1} - x_t}{\Delta t} - w_c \sum_{j=1}
 $$
 
 with $\Delta t = 0.008$ s, $h = 1$, $w_f = 1$ and $w_c = 0.001$. The hopper is healthy while its height stays at or
-above 0.7 m, its torso's angle within ±0.2 rad, and every other item of the observation within ±100; the step that
+above 0.7 m, its torso angle strictly between −0.2 and 0.2 rad, and every value in `qpos[2:]` and `qvel`
+strictly between −100 and 100 before clipping. The step that
 leaves those ranges ends the episode.
 
 | Constant | Gym.NET | Gymnasium | Value | Effect |
@@ -164,6 +165,7 @@ MuJoCo clamps each control to the motor's range of −1 to 1 before it acts; the
 ## Observation space
 
 `Box(-inf, inf, (11,), float64)`: the joint positions and velocities, `qpos` without the torso's x, then `qvel`.
+Each velocity in the observation is clipped to [−10, 10].
 
 | Index | Meaning | Unit |
 |---|---|---|
@@ -195,7 +197,7 @@ every seed starts from the pose in the figure, at rest.
 
 | Ends by | When |
 |---|---|
-| Termination | The hopper is unhealthy, if `terminate_when_unhealthy` (the default): its height below 0.7 m, its angle beyond ±0.2 rad, or any other observed value beyond ±100 |
+| Termination | The hopper is unhealthy, if `terminate_when_unhealthy` (the default): height ≤ 0.7 m, absolute torso angle ≥ 0.2 rad, or any value in `qpos[2:]` or the unclipped `qvel` outside (−100, 100) |
 | Truncation | 1,000 steps: the `TimeLimit` that `Make` wraps around the env |
 
 ## Arguments
@@ -440,7 +442,7 @@ Gymnasium 1.4.0 runs inside the test process, MuJoCo 4.0.0 under it, and both ar
 | Episodes | sampled episodes of both versions from several seeds, three in a row in one env through their falls, every observation, reward, flag and info value with its NumPy type | ✓ bit for bit |
 | Arguments | Gymnasium's keyword variants (the x in the observation, the model by name, other weights and the healthy ranges, no termination, another frame skip) | ✓ bit for bit |
 | Actions | every form of action NumPy takes or refuses, with Gymnasium's messages | ✓ same values, same messages |
-| Frames | `rgb_array` and `depth_array` frames against Gymnasium's on the reference GPU, within a measured baseline | 32,124 of 230,400 pixels differ |
+| Frames | `Hopper-v5` at reset, 480×480, [reference GPU baseline](https://github.com/SciSharp/Gym.NET/blob/master/tests/Gym.Tests.Parity/Baselines/mujoco_frames.json) | 32,127 differing RGB pixels, 32 differing depth values |
 | Spaces, metadata, `make`'s stack, the window | both spaces; the metadata; `make`'s stacks and warnings; the human window's controls and overlay | ✓ |
 
 The tests: [MujocoLiveParityTests](https://github.com/SciSharp/Gym.NET/blob/master/tests/Gym.Tests.Parity/Tests/Envs/MujocoLiveParityTests.cs),

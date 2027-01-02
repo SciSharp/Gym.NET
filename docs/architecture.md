@@ -2,18 +2,16 @@
 
 [Documentation index](README.md)
 
-How Gym.NET 1.0 is put together, and how it is held to Gymnasium's behavior. The reasons behind each choice are recorded
-in the [completion plan](plans/COMPLETION_PLAN.md) (decisions D1–D22) and the [design review](plans/DESIGN_REVIEW.md)
-(designs DR-01…DR-95); the references in parentheses point there.
+How Gym.NET 1.0.1 is put together and how its tests compare it with Gymnasium. The reasons behind each choice are recorded
+in the [completion plan](https://github.com/SciSharp/Gym.NET/blob/master/docs/plans/COMPLETION_PLAN.md) (through D26) and the [design review](https://github.com/SciSharp/Gym.NET/blob/master/docs/plans/DESIGN_REVIEW.md)
+(through DR-155); the references in parentheses point there.
 
 ## What Gym.NET is
 
-Gym.NET is a C# codebase whose public behavior is Gymnasium's: for the same inputs, seed and actions, its environments
-return the same dtypes, shapes and bytes, the same IEEE-754 bits, the same info keys in the same order, the same
-exceptions with the same messages, the same generator states and the same frames. Gymnasium is pinned as the
-`refs/Gymnasium` submodule (v1.4.0, `8ba8c3a6`), and every member based on Gymnasium's source links the exact lines it
-follows. Gym.NET adds what .NET users expect: typed generic APIs, desktop viewers, `ValueTask` stepping, generated
-option records.
+Gym.NET implements Gymnasium environments in C#. The reference is the `refs/Gymnasium` submodule
+(v1.4.0, `8ba8c3a6`). Gym.NET adds generic APIs, desktop viewers, `ValueTask` stepping and generated options records.
+[Parity tests](#how-parity-is-tested) check seeded runs against the reference. Some results depend on the platform,
+and MuJoCo rendering has a separate comparison rule.
 
 ## Packages and projects
 
@@ -134,7 +132,7 @@ Matching Gymnasium byte for byte means matching Python and NumPy where Gymnasium
 
 The built-in ids are registered by `GymEnvironments.Register()`, from a module initializer of Gym.NET.Environments
 (DR-12). Because a library's initializer only runs once something touches the library, the package also compiles a
-one-line initializer into each consuming C# app through `buildTransitive/Gym.NET.Environments.targets`, which runs before
+one-line initializer into each consuming C# app through `buildTransitive/net8.0/Gym.NET.Environments.targets`, which runs before
 `Main` (DR-17). The environment variable `GYMNET_DISABLE_ENV_REGISTRATION` disarms it (DR-14), and
 `GymNetDisableEnvRegistrationInitializer=true` leaves it out of a build. F# and Visual Basic apps call `Register()`
 themselves.
@@ -147,8 +145,8 @@ pixel: a `Surface` with pygame's semantics (opaque or per-pixel alpha), SDL_gfx 
 draw are Gymnasium's own, embedded in Gym.NET.Environments (DR-19).
 
 `human` mode renders into a viewer: the env's own `viewerFactory`, else the app-wide `Gymnasium.HumanViewerFactory`, else
-`DependencyNotInstalled` at the first frame, as Gymnasium does without pygame (DR-20). Frames are paced by
-`Gym.Rendering.Clock` at the env's `render_fps`. `Gymnasium.Make` and `MakeVec` take the render mode and a viewer factory
+`DependencyNotInstalled` at the first frame, as Gymnasium does without pygame (DR-20). For the pygame-style environments,
+`Gym.Rendering.Clock` paces frames at the env's `render_fps`. `Gymnasium.Make` and `MakeVec` take the render mode and a viewer factory
 (DR-89): the factory reaches the env, or the `HumanRendering` wrapper `make` applies to an env that only renders images,
 and is never recorded in the spec.
 
@@ -160,7 +158,7 @@ any other viewer). Nothing blocks on a task, and ImageSharp is not part of the c
 convert frames themselves (`src/Shared/ViewerFrames.cs`, compiled into both). 0.2's `CloseEnvironment()` is `[Obsolete]`
 until 2.0.
 
-Both windows show one screen pixel per frame pixel at any display scaling (DR-99): the WinForms viewer's thread is
+Both viewers aim for one screen pixel per frame pixel (DR-99): the WinForms viewer's thread is
 per-monitor DPI aware and its client area is the frame's size in physical pixels, the Avalonia viewer sizes its window
 and image in device-independent pixels divided by the monitor's scale with interpolation off, and both refit when the
 window moves to a monitor of another scale; their mouse and resize reports are in the same physical pixels. A pygame
@@ -197,7 +195,7 @@ runs every registered id, render mode, wrapper and vector env in caller scopes a
 on any array an env still references after a scope disposed it. Envs and spaces are built outside the scoped method:
 one built inside it and kept after it is not covered.
 
-## How parity is proven
+## How parity is tested
 
 - **Gymnasium's own tests**: `tests/Gym.Tests/Gymnasium` rewrites Gymnasium's pytest files in C#, file for file.
 - **The live parity suite** (`tests/Gym.Tests.Parity`): CPython runs inside the test process through pythonnet, imports
@@ -205,10 +203,18 @@ one built inside it and kept after it is not covered.
   lockstep and stops at the first divergence; `ByteContract` compares values by their bytes and bits, exceptions by type
   and message, generators by state; `FrameDiff` compares frames pixel for pixel. The suite checks that its Python stack
   matches `tools/parity/manifest.json`, and its harness is tested by planting defects it must catch.
+- **Rendering**. The classic control, Box2D and toy text tests compare RGB frames pixel for pixel. The MuJoCo tests
+  count differing RGB pixels and depth values separately. Each tested state has a
+  [reference GPU baseline](https://github.com/SciSharp/Gym.NET/blob/master/tests/Gym.Tests.Parity/Baselines/mujoco_frames.json)
+  and a measured allowance for variation between renders. The gate limits the count of differences. An individual
+  color channel can differ by more than one level.
+- **Hardware**. The reference platform is Windows x64. Math library results can vary in their last bits. The phys2d
+  tests require FMA, and the vector tests also require AVX2 without AVX-512. MuJoCo frame comparisons require the
+  reference GPU and driver. See [development and testing](guides/development_and_testing.md) for the test setup.
 - **The reverse bridge**: Gym.NET envs exposed to Python as Gymnasium envs, so Gymnasium's own `check_env` and
   `check_environments_match` run on them.
-- **Goldens** (`tests/Golden`): trajectories and frames the live suite verified, replayed without Python, so every
-  platform checks them.
+- **Goldens** (`tests/Golden`): trajectories and frames the live suite verified, replayed without Python, on machines
+  without the reference stack. Platform-specific cases can report `Inconclusive`.
 - **The inventory**: every public Gymnasium name is present in Gym.NET or listed, with its reason, in a ratchet file.
 - **`[OpenBugs]`**: a known gap is a test that asserts Gymnasium's answer and fails until the gap closes, so the gaps are
   enumerable, not hidden.

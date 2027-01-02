@@ -495,6 +495,30 @@ article .gn-env-banner ~ h2#quick-start {
   clear: both;
 }
 
+/* Keep wide display equations scrollable within the article on narrow screens. */
+article div.math {
+  overflow-x: auto;
+}
+
+article div.math > mjx-container[display="true"],
+article div.math .katex-display {
+  min-width: max-content;
+}
+
+/* Long formulae and reference paths must also fit inside lists on a phone. */
+article a.external {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 575.98px) {
+  article span.math {
+    display: inline-block;
+    max-width: 100%;
+    overflow-x: auto;
+    vertical-align: middle;
+  }
+}
+
 /* Parity badges (DR-111): green for what the family's tests prove exactly, amber for a measured gap still open. */
 .gn-badge {
   display: inline-block;

@@ -707,7 +707,7 @@ namespace Gym {
         public static EnvSpec Spec(string envId) => EnvRegistry.Spec(envId);
 
         /// <summary>Registers an env for <see cref="Make(string, object, long?, bool?, IEnumerable{WrapperOptions})"/> (<c>gymnasium.register</c>); see <see cref="EnvRegistry.Register"/>.</summary>
-        /// <param name="id">The id, <c>[namespace/](env-name)[-v(version)]</c>.</param>
+        /// <param name="id">The id, <c>[namespace/]name[-vN]</c>.</param>
         /// <param name="entryPoint">The env's class, an <see cref="EnvCreator"/>, or a <c>"Namespace:Class"</c> string.</param>
         /// <param name="rewardThreshold">The return at which the task counts as solved.</param>
         /// <param name="nondeterministic">Whether the same seed and actions can still give different observations.</param>

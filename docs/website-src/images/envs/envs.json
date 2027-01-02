@@ -18,7 +18,7 @@
     "manual": {
       "controls": "◀ ▶ push the cart left or right",
       "youSee": "the cart's position and speed, the pole's angle and spin",
-      "score": "+1 for every step the pole stays up",
+      "score": "+1 per step, including the step that ends the episode",
       "gameOver": "the pole leans past 12°, the cart leaves the track, or 500 steps"
     },
     "docs": "docs/environments/classic_control/cart_pole.html",
@@ -99,7 +99,7 @@
     "manual": {
       "controls": "twist the joint between the links: −1, 0 or +1",
       "youSee": "both joints' angles (cosine and sine) and how fast each turns",
-      "score": "−1 for every step until the tip is above the line",
+      "score": "−1 per step, 0 on clearing the line",
       "gameOver": "the tip swings above the line, or 500 steps"
     },
     "docs": "docs/environments/classic_control/acrobot.html",
@@ -153,7 +153,7 @@
     "manual": {
       "controls": "push the cart, from −1 to 1",
       "youSee": "the cart's position, both poles' angles (sine and cosine), every speed, the force on the cart",
-      "score": "+10 for every step it stays up, less for a low tip and for spinning poles",
+      "score": "+10 when upright, minus penalties for tip position and joint speeds",
       "gameOver": "the tip drops to 1 m (it stands 1.2 m tall), or 1,000 steps"
     },
     "docs": "docs/environments/mujoco/inverted_double_pendulum.html",
@@ -262,7 +262,7 @@
       "controls": "four motors: both hips and both knees, each from −1 to 1",
       "youSee": "the hull's tilt and speeds, each joint, which feet touch, and 10 lidar distances ahead",
       "score": "about 300 for walking to the far end, minus torque and tilt; −100 for a fall",
-      "gameOver": "the hull hits the ground or the walker reaches the end; 1,600 steps"
+      "gameOver": "the hull hits the ground, x drops below 0, or the walker finishes. 1,600 steps"
     },
     "docs": "docs/environments/box2d/bipedal_walker.html",
     "gymnasium": "https://gymnasium.farama.org/v1.4.0/environments/box2d/bipedal_walker/",
@@ -289,7 +289,7 @@
       "controls": "four motors: both hips and both knees, each from −1 to 1",
       "youSee": "the hull, each joint, which feet touch, and 10 lidar rays that see the stumps, pits and stairs ahead",
       "score": "about 300 for walking to the far end, minus torque and tilt; −100 for a fall",
-      "gameOver": "the hull hits the ground or the walker reaches the end; 2,000 steps"
+      "gameOver": "the hull hits the ground, x drops below 0, or the walker finishes. 2,000 steps"
     },
     "docs": "docs/environments/box2d/bipedal_walker.html#hardcore",
     "gymnasium": "https://gymnasium.farama.org/v1.4.0/environments/box2d/bipedal_walker/",
@@ -316,7 +316,7 @@
       "controls": "steer left or right, gas, brake",
       "youSee": "a 96×96 colour picture from above: the car, the road and the gauges",
       "score": "1,000 shared among the road's tiles, each paid when first reached; −0.1 every frame",
-      "gameOver": "the lap is done (95% of the road), or the car leaves the playfield (−100); 1,000 steps"
+      "gameOver": "all tiles visited, back at tile 0 after >95%, off the field (−100), or 1,000 steps"
     },
     "docs": "docs/environments/box2d/car_racing.html",
     "gymnasium": "https://gymnasium.farama.org/v1.4.0/environments/box2d/car_racing/",
@@ -370,7 +370,7 @@
       "controls": "three torques: thigh, leg and foot",
       "youSee": "the torso's height and tilt, the joints' angles, every speed",
       "score": "+1 for staying up, plus forward speed, minus the effort",
-      "gameOver": "it falls (the torso below 0.7 m or tilted past 0.2 rad); 1,000 steps"
+      "gameOver": "height ≤0.7 m, tilt ≥0.2 rad, a state limit reached, or 1,000 steps"
     },
     "docs": "docs/environments/mujoco/hopper.html",
     "gymnasium": "https://gymnasium.farama.org/v1.4.0/environments/mujoco/hopper/",
@@ -397,7 +397,7 @@
       "controls": "six torques: thigh, leg and foot of each leg",
       "youSee": "the torso's height and tilt, the joints' angles, every speed",
       "score": "+1 for staying up, plus forward speed, minus the effort",
-      "gameOver": "it falls (the torso below 0.8 m or above 2 m, or tilted past 1 rad); 1,000 steps"
+      "gameOver": "height ≤0.8 m or ≥2 m, tilt ≥1 rad, or 1,000 steps"
     },
     "docs": "docs/environments/mujoco/walker2d.html",
     "gymnasium": "https://gymnasium.farama.org/v1.4.0/environments/mujoco/walker2d/",
@@ -451,7 +451,7 @@
       "controls": "seventeen torques: abdomen, hips, knees, shoulders and elbows",
       "youSee": "the body's pose and speeds, each part's mass and motion, the forces on it (348 numbers)",
       "score": "+5 for staying up, plus 1.25 × forward speed, minus the effort and the impacts",
-      "gameOver": "the torso drops below 1 m or rises above 2 m; 1,000 steps"
+      "gameOver": "torso height ≤1 m or ≥2 m, or 1,000 steps"
     },
     "docs": "docs/environments/mujoco/humanoid.html",
     "gymnasium": "https://gymnasium.farama.org/v1.4.0/environments/mujoco/humanoid/",
@@ -477,7 +477,7 @@
     "manual": {
       "controls": "seventeen torques, each from −0.4 to 0.4",
       "youSee": "the body's pose and speeds, each part's mass and motion, the forces on it (348 numbers)",
-      "score": "the torso's height every step (the higher, the more), minus the effort and the impacts",
+      "score": "1 + torso height / 0.003, minus effort and impact costs",
       "gameOver": "never early: 1,000 steps"
     },
     "docs": "docs/environments/mujoco/humanoid_standup.html",
@@ -612,7 +612,7 @@
     "manual": {
       "controls": "▲ ▶ ▼ ◀ walk",
       "youSee": "the square you stand on, 0 to 47",
-      "score": "−1 for every step, −100 for stepping off the cliff, which sends you back to the start",
+      "score": "−1 normally, −100 for stepping off the cliff and returning to the start",
       "gameOver": "you reach the goal; there is no step limit"
     },
     "docs": "docs/environments/toy_text/cliff_walking.html",
@@ -639,7 +639,7 @@
     "manual": {
       "controls": "drive ▼ ▲ ▶ ◀, pick up, drop off",
       "youSee": "one of 500 numbers: the taxi's square, where the passenger waits and where they are going",
-      "score": "−1 for every step, +20 for the delivery, −10 for a wrong pickup or drop-off",
+      "score": "−1 normally, +20 for delivery, −10 for an illegal pickup or drop-off",
       "gameOver": "the passenger is delivered, or 200 steps"
     },
     "docs": "docs/environments/toy_text/taxi.html",

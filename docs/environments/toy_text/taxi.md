@@ -18,7 +18,7 @@ description: Drive a taxi through a small walled town, pick up the passenger and
 <tr><td>Ids</td><td><code>Taxi-v4</code> 200 steps</td></tr>
 <tr><td>Action space</td><td><code>Discrete(6)</code></td></tr>
 <tr><td>Observation space</td><td><code>Discrete(500)</code></td></tr>
-<tr><td>Reward</td><td>−1 a step, +20 for the delivery, −10 for a wrong pick-up or drop-off · solved at 8 · the best policy averages 7.93</td></tr>
+<tr><td>Reward</td><td>−1 normally, +20 for delivery, −10 for an illegal pick-up or drop-off · solved at 8 · the best policy averages 7.93</td></tr>
 <tr><td>Physics</td><td>the transition table <code>P</code>: every move certain; in the rain the aimed move 0.8, each side 0.1</td></tr>
 <tr><td>Render modes</td><td><code>human</code>, <code>ansi</code>, <code>rgb_array</code> · 536×456 · 4 fps</td></tr>
 <tr><td>Make</td><td><code>Gymnasium.Make("Taxi-v4")</code></td></tr>
