@@ -32,7 +32,66 @@ class Page(HTMLParser):
                 self.links.append(value)
 
 
+def sidebar_errors():
+    """Check the menu data that DocFX serves before readers apply their saved choices.
+
+    The nested Docs menu and the dedicated environment menu resolve links from
+    different directories. Compare paths relative to Docs so a partial include
+    or a link to the gallery alone cannot pass as the complete list.
+
+    Returns:
+        A set of navigation errors, empty when every section opens by default
+        and Docs ends with the full environment list.
+
+    Raises:
+        OSError: A required sidebar file is missing or unreadable.
+        ValueError: A file contains invalid UTF-8 or malformed JSON.
+        KeyError: A DocFX menu lacks its required items or a group name.
+        TypeError: A menu or its children have an unexpected structure.
+    """
+    errors = set()
+    menus = {}
+    for path in ("docs/toc.json", "docs/environments/toc.json", "api/toc.json"):
+        items = json.loads((SITE / path).read_text(encoding="utf-8-sig"))["items"]
+        menus[path] = items
+        pending = list(items)
+        while pending:
+            item = pending.pop()
+            children = item.get("items")
+            if children:
+                if item.get("expanded") is not True:
+                    errors.add(f"{path}: {item['name']} starts collapsed")
+                pending.extend(children)
+
+    docs = menus["docs/toc.json"]
+    if not docs or docs[-1].get("name") != "Environments":
+        errors.add("Docs must end with the Environments section")
+    else:
+        expected = menus["docs/environments/toc.json"]
+        embedded = docs[-1].get("items", [])
+        if [entry["name"] for entry in embedded] != [entry["name"] for entry in expected]:
+            errors.add("Docs must include the environment overview and all families in order")
+        for group, source in zip(embedded, expected):
+            links = [entry["href"] for entry in group.get("items", [group])]
+            targets = [urljoin("environments/", entry["href"]) for entry in source.get("items", [source])]
+            if links != targets:
+                errors.add(f"Docs has different links for Environments / {source['name']}")
+    return errors
+
+
 def check():
+    """Run the offline checks against the complete site before publishing it.
+
+    Returns:
+        None. Prints a summary and reports page and sidebar problems together.
+
+    Raises:
+        SystemExit: The site has not been built or a check failed.
+        OSError: A generated file is unreadable.
+        ValueError: A file, gallery record, sidebar or URL cannot be decoded.
+        KeyError: A required gallery or sidebar field is missing.
+        TypeError: A generated data file has an unexpected structure.
+    """
     files = {path.relative_to(SITE).as_posix() for path in SITE.rglob("*") if path.is_file()}
     pages = {name: Page(SITE / name) for name in sorted(files) if name.endswith(".html")}
     if "index.html" not in pages or "api/index.html" not in pages:
@@ -44,7 +103,7 @@ def check():
         for key in ("docs", "api", "loop", "poster", "screen"):
             pages["index.html"].links.append(env[key])
 
-    errors = set()
+    errors = sidebar_errors()
     for name, page in pages.items():
         for anchor in page.duplicates:
             errors.add(f"{name}: duplicate id {anchor}")

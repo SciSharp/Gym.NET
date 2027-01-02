@@ -13,7 +13,7 @@
 //      cursor and a readout that follow the playing video;
 //   5. the sidebar remembers which sections the reader opened or closed and restores them on the next page, for 48
 //      hours that slide forward with every visit (DR-138), the same code as NumSharp's site, so the SciSharp sites on
-//      scisharp.github.io behave alike; toc.yml's `expanded` sets a section's state until the reader changes it.
+//      scisharp.github.io behave alike. The build opens all groups by default through toc.extension.js.
 //   6. the Performance page can reorder the published measurements by any column.
 
 /**
@@ -914,9 +914,8 @@ const TOC_KEY_SEP = '›'
  * toggle. Instead it drives docfx's own model, clicking the toggle of each node whose remembered state differs from
  * what docfx rendered.
  *
- * Defaults: a section's `expanded` in toc.yml (the Environments sidebar's four families open, DR-138) holds until the
- * reader toggles that section; only toggled sections are stored. The current page's own branch is never collapsed by
- * a remembered choice, so the reader always sees where they are.
+ * The build sets every group in toc.json to expanded. Only a reader's explicit toggles are stored. A saved
+ * collapse never hides the current page, so its ancestors remain open even when the reader closed them elsewhere.
  *
  * Safe to call before `#toc` is filled (docfx fills it after fetching toc.json): a MutationObserver waits for the
  * first expander. Does nothing without a `#toc` or without a usable `localStorage` (private mode, file://).
@@ -955,7 +954,7 @@ function installTocStatePersistence() {
   }
   const storageKey = 'docfx:tocExpanded:' + scope
 
-  // docfx overwrites toc.yml's `expanded` when it opens the active branch, so the defaults are read from toc.json
+  // DocFX mutates `expanded` when it opens the active branch, so the defaults are read from toc.json
   // itself: a section that links to the current page then honours its configured default too.
   const defaultsReady = fetch(scope.replace(/\.html(?=$|[?#])/i, '.json'))
     .then(response => response.ok ? response.json() : null)
@@ -1087,7 +1086,7 @@ function installTocStatePersistence() {
 
   /**
    * Finds a section whose rendered state differs from what it should be. A remembered choice wins; otherwise only a
-   * section that links to the current page itself takes its toc.yml default here (docfx already renders the other
+   * section that links to the current page itself takes its toc.json default here (docfx already renders the other
    * defaults, and forces the current page's branch open). A remembered collapse is never applied to an ancestor of
    * the current page, so the page stays visible in the sidebar.
    * @returns {Element|null} the `<li>` to toggle, or null when the sidebar already matches.

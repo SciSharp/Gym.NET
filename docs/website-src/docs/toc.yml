@@ -27,3 +27,6 @@
     href: https://github.com/SciSharp/Gym.NET/blob/master/examples/CartPole/README.md
   - name: Third-party notices
     href: https://github.com/SciSharp/Gym.NET/blob/master/THIRD-PARTY-NOTICES.md
+# Embed the gallery and all four families here. A directory link would show only the gallery.
+- name: Environments
+  href: ../../environments/toc.yml
