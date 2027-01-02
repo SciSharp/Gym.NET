@@ -39,6 +39,34 @@
   display: none;
 }
 
+/* Some inherited generic member names exceed the width of a phone even
+   after DocFX adds its normal word break opportunities. */
+article dl .xref {
+  overflow-wrap: anywhere;
+}
+
+/* Punctuation and indentation are selected in code-wrap.js. Only truly
+   unbreakable text (for instance a long identifier on a phone) needs the
+   browser fallback. Keep the actual separator for selection and search. */
+article pre > code.gn-wrapped-code {
+  font-variant-ligatures: none;
+  white-space: pre-wrap;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
+.gn-code-break {
+  font-size: 0;
+  line-height: 0;
+}
+
+.gn-code-break::after {
+  content: "\a" attr(data-indent);
+  white-space: pre;
+  font-size: var(--gn-code-size);
+  line-height: 1.5;
+}
+
 /* ---------------------------------------------------------------------------------------------- landing page --- */
 
 .gn-home {

@@ -1,6 +1,6 @@
 // Gym.NET DocFX template customization (https://dotnet.github.io/docfx/docs/template.html).
 //
-// The modern template imports this module's default export through its options() hook. It adds six behaviours:
+// The modern template imports this module's default export through its options() hook. It adds seven behaviours:
 //   1. pixel text: every <canvas class="gn-pixel" data-text="..."> is drawn in the showreel's 5x7 font (the gallery's
 //      lettering and the env pages' banners);
 //   2. the 8-bit "select your environment" gallery (on the landing page and the Environments page, one shared include,
@@ -15,6 +15,9 @@
 //      hours that slide forward with every visit (DR-138), the same code as NumSharp's site, so the SciSharp sites on
 //      scisharp.github.io behave alike. The build opens all groups by default through toc.extension.js.
 //   6. the Performance page can reorder the published measurements by any column.
+//   7. code samples wrap at syntax boundaries as the available width changes.
+
+import { configureCodeWrapping } from './code-wrap.js'
 
 /**
  * The classic 5x7 dot-matrix font for ASCII 32-95, five column bytes per glyph, bit 0 the top row. The same table as
@@ -1261,6 +1264,7 @@ function installBenchmarkSort() {
 }
 
 export default {
+  configureHljs: configureCodeWrapping,
   iconLinks: [
     {
       icon: 'github',
