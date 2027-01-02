@@ -1,5 +1,9 @@
-// Presentation only. DocFX keeps the original source for its Copy
-// button. The visible sample can move comments and reflow with the article.
+// Display and Copy share the same formatted statements. The browser can
+// reflow those statements freely, but pasted code must keep its syntax.
+
+/** Use the same wide layout on every device. This is a soft limit because
+ * preserving a literal or a command takes priority over its printed width. */
+const COPY_COLUMNS = 112
 
 /**
  * A run from highlight.js. The innermost style paints the text, while an
@@ -29,7 +33,8 @@
  * @param {Run[]} runs Highlighted text in document order, including newlines.
  * @param {string} language DocFX language or "signature" for API declarations.
  * @returns {Line[]} Display lines with comments directly above the lines
- *   they describe. Other languages retain their original physical lines.
+ *   they describe. Keep internal blank lines, omitting trailing empty rows
+ *   so pasting a command does not also submit it.
  */
 export function displayLines(runs, language) {
   const lines = [{ text: '', styles: [] }]
@@ -43,10 +48,11 @@ export function displayLines(runs, language) {
     }
   }
 
+  while (lines.length > 1 && !lines.at(-1).text.trim()) lines.pop()
   const marker = language === 'csharp' ? '//' : language === 'python' ? '#' : ''
   if (!marker) return lines
   const statements = []
-  for (const line of lines) {
+  for (const [index, line] of lines.entries()) {
     const previous = statements.at(-1)
     const first = line.text.search(/\S/)
     const prefix = previous?.text ?? ''
@@ -54,6 +60,21 @@ export function displayLines(runs, language) {
     const openCall = prefix.endsWith('(') && !/\bnew [\w.]+(?:<[^()]+>)?\($/.test(prefix)
     if (hanging && !previous.styles.at(-1)?.kind && line.styles[first]?.kind !== 'comment' &&
         (line.text.startsWith('= ', first) || openCall || prefix.endsWith(','))) {
+      // Joining a hanging assignment that opens an initializer moves its
+      // opening brace left. Shift its body and matching closing row by the
+      // same indent, keeping any nested member indentation relative to it.
+      if (language === 'csharp' && line.text.endsWith('{')) {
+        const shift = first - prefix.search(/\S/)
+        for (let i = index + 1; i < lines.length; i++) {
+          const member = lines[i]
+          const level = member.text.search(/\S/)
+          if (level < 0) continue
+          if (level < first || (level === first && member.text[level] !== '}')) break
+          member.text = member.text.slice(shift)
+          member.styles = member.styles.slice(shift)
+          if (level === first) break
+        }
+      }
       if (!openCall) {
         previous.text += ' '
         previous.styles.push({ text: ' ' })
@@ -117,10 +138,11 @@ export function displayLines(runs, language) {
  *
  * @param {Line} line One display line with highlight metadata.
  * @param {string} language DocFX language or "signature".
+ * @param {boolean} forCopy Restrict candidates to legal source continuations.
  * @returns {Array<{end: number, start: number, cost: number}>} Ordered gaps
  *   with penalties for breaking there, excluding the start and end of line.
  */
-function breakpoints({ text, styles }, language) {
+function breakpoints({ text, styles }, language, forCopy) {
   const points = []
   const shell = language === 'sh' || language === 'bash'
   let depth = 0
@@ -133,13 +155,20 @@ function breakpoints({ text, styles }, language) {
     const prev = text[end - 1]
     const space = end < start
     const kind = styles[start].kind
+    const assignment = space && ch === '=' && text[start + 1] === ' '
+    // Test the nesting *before* the next token. Python permits implicit
+    // continuation only inside delimiters. A visual gap inside a literal,
+    // identifier or comment must never become a real source newline.
+    const listGap = !generic && depth > 0 && '([{,'.includes(prev)
+    const beforeEquals = assignment && language === 'csharp' && !depth
+    const canCopy = (listGap || beforeEquals) && !styles[end - 1]?.kind && kind !== 'comment'
     if (!kind && !shell && language !== 'xml') {
       if ('([{'.includes(ch)) depth++
       if (')]}'.includes(ch)) depth = Math.max(0, depth - 1)
       if (ch === '<' && !space && language !== 'python') generic++
       if (ch === '>') generic = Math.max(0, generic - 1)
     }
-    if (!end) continue
+    if (!end || (forCopy && !canCopy)) continue
 
     let cost
     if (kind === 'comment') {
@@ -150,7 +179,7 @@ function breakpoints({ text, styles }, language) {
     } else if (shell || language === 'xml') {
       if (space) cost = ch === '-' || language === 'xml' ? 4 : 20
       else if (prev === '/' || prev === ';' || ch === '<') cost = 38
-    } else if (space && ch === '=' && text[start + 1] === ' ') {
+    } else if (assignment) {
       cost = depth || language === 'signature' ? 35 : 0
     } else if (prev === ',') {
       // A comma inside generic type arguments is a last resort. Moving
@@ -184,9 +213,11 @@ function breakpoints({ text, styles }, language) {
  * @param {Line} line A single statement or comment with its indentation.
  * @param {number} columns Positive number of usable monospace cells.
  * @param {string} language DocFX language or "signature".
- * @returns {Cut[]} Ordered soft breaks, independent of the clipboard source.
+ * @param {boolean} [forCopy=false] Only permit source-safe breaks and
+ *   leave an oversized atomic expression intact if no arrangement fits.
+ * @returns {Cut[]} Ordered breaks at the requested width.
  */
-export function planBreaks(line, columns, language) {
+export function planBreaks(line, columns, language, forCopy = false) {
   const { text } = line
   const first = text.search(/\S/)
   if (first < 0 || text.length <= columns) return []
@@ -195,7 +226,7 @@ export function planBreaks(line, columns, language) {
   // If even the constructor head is too wide, nest the generic arguments
   // beneath the assignment. Keep both type arguments on the same line.
   const assignment = text.indexOf(' = new ')
-  if (language === 'csharp' && text.endsWith('(') && assignment > 0 && assignment <= columns) {
+  if (!forCopy && language === 'csharp' && text.endsWith('(') && assignment > 0 && assignment <= columns) {
     const equals = { end: assignment, start: assignment + 1, indent }
     if (indent + text.length - equals.start <= columns) return [equals]
     const types = text.indexOf('<', assignment) + 1
@@ -204,7 +235,7 @@ export function planBreaks(line, columns, language) {
     }
   }
 
-  const points = [{ start: 0 }, ...breakpoints(line, language), { end: text.length, cost: 0 }]
+  const points = [{ start: 0 }, ...breakpoints(line, language, forCopy), { end: text.length, cost: 0 }]
   const last = points.length - 1
   const score = new Array(points.length).fill(Infinity)
   const next = []
@@ -213,6 +244,7 @@ export function planBreaks(line, columns, language) {
     for (let j = i + 1; j <= last; j++) {
       const width = points[j].end - points[i].start + (i ? indent : 0)
       const overflow = Math.max(0, width - columns)
+      if (forCopy && overflow) break
       const slack = Math.max(0, columns - width) / columns
       const cost = score[j] + overflow * 1000 + (j === last ? 0 : 15 + points[j].cost + 5 * slack ** 2)
       if (cost < score[i]) {
@@ -224,12 +256,35 @@ export function planBreaks(line, columns, language) {
       if (overflow) break
     }
   }
+  if (!Number.isFinite(score[0])) return []
   const cuts = []
   for (let i = next[0]; i < last; i = next[i]) {
     const { start, end } = points[i]
     cuts.push({ start, end, indent })
   }
   return cuts
+}
+
+/**
+ * Copy at the wide layout, keeping comments above their statements
+ * and nested calls below their constructor. Long commands, XML and
+ * indivisible tokens retain their physical lines even if they exceed it.
+ *
+ * @param {Line[]} lines Statements returned by displayLines, before layout.
+ * @param {string} language DocFX language or "signature".
+ * @returns {string} Pasteable text, identical for every viewport width.
+ */
+export function formatForCopy(lines, language) {
+  return lines.map(line => {
+    let text = line.text
+    if (text.length > COPY_COLUMNS && ['csharp', 'python', 'signature'].includes(language)) {
+      // Work backwards so every cut still addresses the original line.
+      for (const cut of planBreaks(line, COPY_COLUMNS, language, true).reverse()) {
+        text = text.slice(0, cut.end) + '\n' + ' '.repeat(cut.indent) + text.slice(cut.start)
+      }
+    }
+    return text
+  }).join('\n')
 }
 
 /**
@@ -324,10 +379,11 @@ function cellWidth(code) {
 
 /**
  * Install through DocFX's configureHljs hook. DocFX 2.78 attaches Copy before
- * highlighting and reads innerText from that exact element. When comments or
- * line joins change text, keep the original hidden in the same pre. DocFX
- * uses its parent again to redraw the button after a successful copy. The page
- * owns one observer for all samples, including initially hidden language tabs.
+ * highlighting and reads innerText from that exact element. Format it before
+ * the first resize, including for hidden tabs. Only lines with additional
+ * clipboard breaks need a separate view. Keep both in the same pre so DocFX
+ * can redraw its button after a successful copy. One observer covers all
+ * samples, including initially hidden language tabs.
  * Leave diagrams, explicit line highlights and unknown formats to DocFX.
  *
  * @param {object} hljs The highlight.js instance supplied by the modern template.
@@ -370,17 +426,20 @@ export function configureCodeWrapping(hljs) {
         tag ?? (el.textContent.startsWith('dotnet ') ? 'sh' : '')
       if (!['csharp', 'python', 'bash', 'sh', 'xml', 'signature'].includes(language)) return
       const lines = displayLines(highlightedRuns(el), language)
+      const clipboard = formatForCopy(lines, language)
       let view = el
-      const original = el.textContent
-      if (lines.map(line => line.text).join('\n') !== original) {
+      if (clipboard !== lines.map(line => line.text).join('\n')) {
         view = el.cloneNode(true)
         el.before(view)
-        // Hidden innerText returns the unmodified source. Drop redundant
-        // highlighting and any copied id from the now-inert original.
+        // A hidden element's innerText returns its textContent. DocFX sees
+        // the wide source even when the visible code is on a narrow phone.
         el.hidden = true
         el.removeAttribute('id')
         el.removeAttribute('class')
-        el.textContent = original
+        el.textContent = clipboard
+      } else if (el.textContent !== clipboard) {
+        // Soft wraps are generated by CSS and never enter innerText.
+        renderLines(el, lines, language, Infinity)
       }
       view.classList.add('gn-wrapped-code')
       samples.set(view, { lines, language })

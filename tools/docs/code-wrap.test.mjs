@@ -2,7 +2,7 @@
 // These fixtures model the text runs supplied by DocFX's highlight.js hook.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { displayLines, planBreaks } from '../../docs/website-src/templates/gymnet/public/code-wrap.js'
+import { displayLines, formatForCopy, planBreaks } from '../../docs/website-src/templates/gymnet/public/code-wrap.js'
 
 /**
  * Project the CSS-only breaks into a string for exact layout comparisons.
@@ -55,7 +55,7 @@ test('comments move above a continued assignment with its original indentation',
     { text: '\n' }
   ]
   assert.equal(layout(runs, 'csharp', 84),
-    '    // finished carts reset themselves\n    using VectorStepResult<NDArray> step = envs.Step(actions);\n')
+    '    // finished carts reset themselves\n    using VectorStepResult<NDArray> step = envs.Step(actions);')
   assert.equal(layout([{ text: '#pragma warning disable CS0618 // legacy API' }], 'csharp', 84),
     '// legacy API\n#pragma warning disable CS0618')
 })
@@ -91,4 +91,60 @@ test('signature defaults, shell flags and XML attributes remain grouped', () => 
   const xml = '<PackageReference Include="NumSharp.Build" Version="0.81.0" />'
   assert.equal(layout([{ text: xml }], 'xml', 44),
     '<PackageReference Include="NumSharp.Build"\n    Version="0.81.0" />')
+})
+
+test('Copy keeps the wide layout after narrow reflows, without a trailing blank line', () => {
+  const head = 'using var env = new RecordEpisodeStatistics<NDArray, NDArray>('
+  const factory = '    Gymnasium.Make<NDArray, NDArray>("CartPole-v1"));'
+  const tuple = '    (observation, double reward, bool terminated, bool truncated, info)'
+  const runs = [
+    { text: head + '\n' + factory + '\n\n' + tuple + '\n        = env.Step(action);  ' },
+    { text: '// advance', kind: 'comment' },
+    { text: '\n\n' }
+  ]
+  const lines = displayLines(runs, 'csharp')
+  const expected = [head, factory, '', '    // advance', tuple + ' = env.Step(action);'].join('\n')
+  for (const width of [34, 84, 112, 160]) {
+    for (const line of lines) planBreaks(line, width, 'csharp')
+    assert.equal(formatForCopy(lines, 'csharp'), expected)
+  }
+})
+
+test('Copy wraps long calls at real argument boundaries and keeps Python assignments together', () => {
+  const start = 'env = gym.make("HumanoidStandup-v5", include_cinert_in_observation=False,'
+  const end = 'include_qfrc_actuator_in_observation=False, include_cfrc_ext_in_observation=False)'
+  const python = displayLines([{ text: start + ' ' + end }], 'python')
+  assert.equal(formatForCopy(python, 'python'), start + '\n    ' + end)
+  const declaration = 'using Env<NDArray, NDArray> env'
+  const call = '= Gymnasium.Make<NDArray, NDArray>("FrozenLake-v1", new { render_mode = "ansi" });'
+  const cs = displayLines([{ text: declaration + ' ' + call }], 'csharp')
+  assert.equal(formatForCopy(cs, 'csharp'), declaration + '\n    ' + call)
+})
+
+test('Copy leaves long literals, comments, and single shell commands intact', () => {
+  const literal = '"' + 'a, b, c, '.repeat(20) + '"'
+  const runs = [{ text: 'print(' }, { text: literal, kind: 'string' }, { text: ')' }]
+  assert.equal(formatForCopy(displayLines(runs, 'python'), 'python'), 'print(' + literal + ')')
+  const comment = { text: '// ' + 'some words, '.repeat(10) + 'end', kind: 'comment' }
+  assert.equal(formatForCopy(displayLines([comment], 'csharp'), 'csharp'), comment.text)
+  const command = 'dotnet test --filter "' + 'TestCategory!=OpenBugs&'.repeat(5) + 'Name=Reset"'
+  const shell = displayLines([{ text: command + '\n' }], 'sh')
+  assert.equal(formatForCopy(shell, 'sh'), command)
+})
+
+test('joining a declaration keeps the initializer aligned without moving its next statement', () => {
+  const runs = [{ text: [
+    '    using IEnv env',
+    '        = Gymnasium.Make("HumanoidStandup-v5", new HumanoidStandupEnvV5Options {',
+    '            IncludeCinertInObservation = false,',
+    '        });',
+    '    env.Reset();'
+  ].join('\n') }]
+  const expected = [
+    '    using IEnv env = Gymnasium.Make("HumanoidStandup-v5", new HumanoidStandupEnvV5Options {',
+    '        IncludeCinertInObservation = false,',
+    '    });',
+    '    env.Reset();'
+  ].join('\n')
+  assert.equal(formatForCopy(displayLines(runs, 'csharp'), 'csharp'), expected)
 })
