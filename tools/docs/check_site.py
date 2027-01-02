@@ -10,10 +10,24 @@ SITE = Path(__file__).resolve().parents[2] / "docs/website-src/_site"
 
 
 class Page(HTMLParser):
-    """Collect targets and outgoing links from one page, preserving case even on Windows."""
+    """Collect links, anchors and DocFX's sidebar reference from a rendered page.
+
+    Keep the raw paths so the checker can resolve them relative to each page
+    and detect case mismatches even on Windows.
+    """
 
     def __init__(self, path):
+        """Read the generated HTML once and retain the facts used by the offline checks.
+
+        Args:
+            path: Path to a UTF-8 HTML file under the site output directory.
+
+        Raises:
+            OSError: The page cannot be read.
+            UnicodeDecodeError: The page is not valid UTF-8.
+        """
         super().__init__()
+        self.toc = None
         self.ids = set()
         self.duplicates = set()
         self.links = []
@@ -21,6 +35,19 @@ class Page(HTMLParser):
         self.close()
 
     def handle_starttag(self, tag, attrs):
+        """Record DocFX navigation metadata alongside ordinary links and anchors.
+
+        Args:
+            tag: Lowercase element name from HTMLParser.
+            attrs: Parsed attribute pairs, with None for valueless attributes.
+
+        Returns:
+            None. Pages without a sidebar keep a null TOC reference.
+        """
+        # The browser reads this metadata to choose its menu and saved state.
+        # Checking only the TOC files misses pages that select a different tree.
+        if tag == "meta" and ("name", "docfx:tocrel") in attrs:
+            self.toc = dict(attrs).get("content")
         for key, value in attrs:
             if not value:
                 continue
@@ -35,7 +62,7 @@ class Page(HTMLParser):
 def sidebar_errors():
     """Check the menu data that DocFX serves before readers apply their saved choices.
 
-    The nested Docs menu and the dedicated environment menu resolve links from
+    The full Docs menu and the environment list it embeds resolve links from
     different directories. Compare paths relative to Docs so a partial include
     or a link to the gallery alone cannot pass as the complete list.
 
@@ -105,6 +132,11 @@ def check():
 
     errors = sidebar_errors()
     for name, page in pages.items():
+        # toc.html files are navigation fragments. Every Docs article, including
+        # the gallery and nested manuals, must select the same full sidebar.
+        if name.startswith("docs/") and not name.endswith("/toc.html"):
+            if urljoin(name, page.toc or "") != "docs/toc.html":
+                errors.add(f"{name}: expected the full Docs sidebar, got {page.toc!r}")
         for anchor in page.duplicates:
             errors.add(f"{name}: duplicate id {anchor}")
         for link in page.links:

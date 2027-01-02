@@ -32,6 +32,13 @@
   image-rendering: pixelated;
 }
 
+/* DocFX adds both the navbar shortcut and the nested Docs group to environment breadcrumbs.
+   Keep the gallery link and hide only its adjacent, linkless duplicate. The family stays visible. */
+#breadcrumb .breadcrumb-item:has(> a[href$="/docs/environments/index.html"])
+  + .breadcrumb-item:has(> a[href=""]) {
+  display: none;
+}
+
 /* ---------------------------------------------------------------------------------------------- landing page --- */
 
 .gn-home {
