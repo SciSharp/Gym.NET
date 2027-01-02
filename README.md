@@ -199,11 +199,10 @@ env.ActionSpace.Seed(42);
 (NDArray observation, Info info) = env.Reset(seed: 42);
 double episodeReturn = 0;
 while (true) {
-    // 0 (push left) or 1 (push right)
-    using NDArray action = env.ActionSpace.Sample();
-    // the arrays an env returns belong to the caller
-    observation.Dispose();
-    (observation, double reward, bool terminated, bool truncated, info) = env.Step(action);
+    using NDArray action = env.ActionSpace.Sample();   // 0 (push left) or 1 (push right)
+    observation.Dispose();                            // the arrays an env returns belong to the caller
+    (observation, double reward, bool terminated, bool truncated, info)
+        = env.Step(action);
     episodeReturn += reward;
     if (terminated || truncated)
         break;
@@ -224,8 +223,7 @@ env.action_space.seed(42)
 observation, info = env.reset(seed=42)
 episode_return = 0.0
 while True:
-    # 0 (push left) or 1 (push right)
-    action = env.action_space.sample()
+    action = env.action_space.sample()   # 0 (push left) or 1 (push right)
     observation, reward, terminated, truncated, info = env.step(action)
     episode_return += reward
     if terminated or truncated:
